@@ -5,6 +5,9 @@ spawn-at-startup "wl-paste" "--watch" "copyq" "write" "text/plain" "-"
 // Default output states
 output "eDP-1" {
     off
+    mode "1920x1080@144149.000"
+    scale 1.0
+    position x=1920 y=0
 }
 
 output "HDMI-A-1" {
@@ -48,6 +51,12 @@ window-rule {
 
 // Keybindings
 binds {
+    Ctrl+Mod+Alt+Right { spawn "bash" "-c" "$HOME/.local/bin/niri-rotate-screen cw"; }
+    Ctrl+Mod+Alt+Left { spawn "bash" "-c" "$HOME/.local/bin/niri-rotate-screen ccw"; }
+    Mod+T { spawn "alacritty"; }
+    Print { screenshot; }
+    Ctrl+Print { screenshot-screen; }
+    Alt+Print { screenshot-window; }
     // Custom Application Launchers (Super+1 to Super+0)
     Mod+1 { spawn "google-chrome"; }
     Mod+2 { spawn "kcalc"; }
@@ -62,9 +71,7 @@ binds {
 
     // Display, Rotation & CopyQ Shortcuts
     Mod+C { spawn "copyq" "toggle"; }
-    Mod+Shift+D { spawn "/home/sep2025/.local/bin/niri-toggle-display"; }
-    Ctrl+Mod+Alt+Right { spawn "/home/sep2025/.local/bin/niri-rotate-screen" "cw"; }
-    Ctrl+Mod+Alt+Left { spawn "/home/sep2025/.local/bin/niri-rotate-screen" "ccw"; }
+    Mod+Shift+D { spawn "bash" "-c" "$HOME/.local/bin/niri-toggle-display"; }
 
     // Overview, Column Ends & Core Navigation
     Mod+O { toggle-overview; }

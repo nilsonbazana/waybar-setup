@@ -1,5 +1,14 @@
+input {
+    keyboard {
+        xkb {
+            layout "br"
+            model "abnt2"
+        }
+    }
+}
+
 // Startup services
-spawn-at-startup "/home/sep2025/.local/bin/niri-launch-waybar"
+spawn-at-startup "/home/dec2026/.local/bin/niri-launch-waybar"
 spawn-at-startup "wl-paste" "--watch" "copyq" "write" "text/plain" "-"
 
 // Default output states
@@ -100,10 +109,13 @@ binds {
     Mod+E { spawn "thunar"; }
     Mod+Shift+V { spawn "env" "QT_QPA_PLATFORM=xcb" "copyq" "toggle"; }
     Mod+Period { spawn "plasma-emojier"; }
+    Ctrl+Period { spawn "plasma-emojier"; }
 
     // Display Management Scripts
 
     // Hardware Controls
+    Ctrl+Alt+Up allow-when-locked=true { spawn "bash" "-c" "$HOME/.local/bin/niri-osd-notify vol-up"; }
+    Ctrl+Alt+Down allow-when-locked=true { spawn "bash" "-c" "$HOME/.local/bin/niri-osd-notify vol-down"; }
     XF86AudioRaiseVolume allow-when-locked=true { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%+"; }
     XF86AudioLowerVolume allow-when-locked=true { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%-"; }
     XF86AudioMute allow-when-locked=true { spawn "wpctl" "set-mute" "@DEFAULT_AUDIO_SINK@" "toggle"; }
@@ -162,4 +174,16 @@ binds {
 
     // Session Management
     Mod+Shift+P { power-off-monitors; }
+}
+
+window-rule {
+    match app-id="^pcmanfm-qt$"
+    open-floating true
+    default-column-width { proportion 0.6; }
+}
+
+window-rule {
+    match app-id="^(scrcpy|SDL_App)$"
+    match title="^2207117BPG$"
+    open-floating true
 }

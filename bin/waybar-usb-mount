@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Description: Manages USB drive mounting and unmounting directly from Waybar.
 
 list_partitions() {
     # Scan block devices in JSON format to inspect partitions vs whole unpartitioned drives

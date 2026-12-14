@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Description: Launches a color picker tool and outputs the hex code.
+# Select a 1x1 point with slurp and grab raw pixel via grim (PPM format)
+point=$(slurp -p -b 00000000)
+[ -z "$point" ] && exit 0
+
+hex_code=$(grim -g "$point" -t ppm - 2>/dev/null | python3 -c '
+import sys
+
+data = sys.stdin.buffer.read()
+if not data:
+    sys.exit(0)
+
+# PPM P6 header parser: magic, width, height, maxval, binary RGB
+idx = 0
+tokens = []
+while len(tokens) < 4:
+    # Skip leading whitespace or comment lines
+    while idx < len(data) and data[idx:idx+1] in b" \t\r\n":
+        idx += 1
+    if idx < len(data) and data[idx:idx+1] == b"#":
+        while idx < len(data) and data[idx:idx+1] != b"\n":
+            idx += 1
+        continue
+    start = idx
+    while idx < len(data) and data[idx:idx+1] not in b" \t\r\n":
+        idx += 1
+    if start < idx:
+        tokens.append(data[start:idx].decode("ascii", errors="ignore"))
+
+# Advance past single whitespace char after maxval
+idx += 1
+pixel = data[idx:idx+3]
+if len(pixel) == 3:
+    r, g, b = pixel[0], pixel[1], pixel[2]
+    print(f"#{r:02X}{g:02X}{b:02X}")
+')
+
+if [ -n "$hex_code" ]; then
+    echo -n "$hex_code" | wl-copy
+    notify-send -a "Color Picker" -i color-management "Color Copied" "$hex_code"
+fi

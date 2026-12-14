@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Description: Retrieves and formats CPU load and temperature for Waybar.
 import json, os, glob
 
 # 1. CPU Usage calculation via /proc/stat

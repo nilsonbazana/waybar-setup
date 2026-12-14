@@ -1,222 +1,135 @@
 {
-    "output": "HDMI-A-1",
-    "layer": "top",
-    "position": "top",
-    "margin-top": 0,
-    "margin-bottom": 0,
-    "modules-left": [
-        "custom/sky-status",
-        "custom/sep0",
-        "niri/workspaces",
-        "niri/window"
-    ],
-    "modules-center": [
-        "clock"
-    ],
-    "modules-right": [
-        "custom/updates",
-        "custom/usb",
-        "custom/sep-updates",
-        "memory",
-        "custom/cpu",
-        "custom/gpu",
-        "custom/sep1",
-        "custom/disk-root",
-        "custom/sep2",
-        "custom/disk-shared",
-        "custom/sep-diamond",
-        "custom/disk-data",
-        "custom/sep3",
-        "custom/disk-toshiba",
-        "pulseaudio",
-        "network",
-        "custom/colorpicker",
-        "custom/timer",
-        "tray"
-    ],
-
-    "custom/updates": {
-        "exec": "$HOME/.local/bin/waybar-updates",
-        "return-type": "json",
-        "interval": 1800,
-        "signal": 8,
-        "format": "{}",
-        "on-click": "konsole -e bash -c 'sudo apt update && sudo apt upgrade; pkill -RTMIN+8 waybar 2>/dev/null; echo; read -p \"Press Enter to exit...\" dummy'",
-        "tooltip": true
-    },
-
-    "custom/sep-updates": {
-        "format": "🔹 ",
-        "interval": "once",
-        "tooltip": false
-    },
-
-    "custom/sky-status": {
-        "exec": "$HOME/.local/bin/sky-status-bar",
-        "return-type": "json",
-        "interval": 300,
-        "format": "{}",
-        "on-click": "notify-send -t 10000 'Astronomy Status' \"$($HOME/.local/bin/sky-status)\"",
-        "tooltip": true
-    },
-
-    "custom/sep0": {
-        "format": "| ",
-        "interval": "once",
-        "tooltip": false
-    },
-
-    "clock": {
-        "interval": 1,
-        "format": "<span color='#ffff00'>{:%a, %e %b %Y  %H:%M:%S}</span>",
-        "tooltip-format": "<tt><small>{calendar}</small></tt>",
-        "calendar": {
-            "mode": "month",
-            "mode-mon-col": 3,
-            "weeks-pos": "right",
-            "on-scroll": 1,
-            "format": {
-                "months": "<span color='#ffead3'><b>{}</b></span>",
-                "days": "<span color='#ecc6d9'><b>{}</b></span>",
-                "weeks": "<span color='#99ffdd'><b>W{}</b></span>",
-                "weekdays": "<span color='#ffcc66'><b>{}</b></span>",
-                "today": "<span color='#ff6699'><b><u>{}</u></b></span>"
-            }
-        },
-        "on-click": "kdialog --calendar 'Calendar' >/dev/null 2>&1 &"
-    },
-
-    "memory": {
-        "interval": 5,
-        "format": "<span color='#ff66cc'>{used:0.1f} [{percentage:3d}%]</span>",
-        "tooltip": true,
-        "tooltip-format": "RAM: {used:0.1f}GiB used / {total:0.1f}GiB ({percentage}% used)
-Free: {avail:0.1f}GiB"
-    },
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    "custom/cpu": {
-        "exec": "$HOME/.local/bin/waybar-cpu-status",
-        "return-type": "json",
-        "interval": 2,
-        "format": "{}",
-        "on-click": "$HOME/.local/bin/waybar-cpu-status --notify",
-        "tooltip": true
-    },
-
-    "custom/gpu": {
-        "exec": "$HOME/.local/bin/waybar-gpu-status",
-        "return-type": "json",
-        "interval": 2,
-        "format": "{}",
-        "on-click": "$HOME/.local/bin/waybar-gpu-status --notify",
-        "tooltip": true
-    },
-
-    "custom/sep1": {
-        "format": "| ",
-        "interval": "once",
-        "tooltip": false
-    },
-
-    "custom/disk-root": {
-        "exec": "$HOME/.local/bin/waybar-disks root",
-        "interval": 30,
-        "return-type": "json",
-        "format": "{}"
-        },
-
-    "custom/sep2": {
-        "format": "| ",
-        "interval": "once",
-        "tooltip": false
-    },
-
-    "custom/disk-shared": {
-        "exec": "$HOME/.local/bin/waybar-disks shared",
-        "interval": 30,
-        "return-type": "json",
-        "format": "{}"
-        },
-
-    "custom/sep-diamond": {
-        "format": "—",
-        "interval": "once",
-        "tooltip": false
-    },
-
-    "custom/disk-data": {
-        "exec": "$HOME/.local/bin/waybar-disks data",
-        "interval": 30,
-        "return-type": "json",
-        "format": "{}"
-        },
-
-    "custom/sep3": {
-        "format": "<span color='#7dcfff'>| </span>",
-        "interval": "once",
-        "tooltip": false
-    },
-
-    "custom/disk-toshiba": {
-        "exec": "$HOME/.local/bin/waybar-disks toshiba",
-        "interval": 30,
-        "return-type": "json",
-        "format": "{}"
-        },
-
-    "custom/usb": {
-        "exec": "$HOME/.local/bin/waybar-usb-mount",
-        "return-type": "json",
-        "interval": 5,
-        "signal": 9,
-        "format": "{}",
-        "on-click": "$HOME/.local/bin/waybar-usb-mount --menu",
-        "tooltip": true
-    },
-    "pulseaudio": {
-        "format": "🔊 {volume}% ",
-        "format-muted": "<span color='#f7768e'>🔇 MUTED</span> ",
-        "on-click": "pavucontrol",
-        "on-click-right": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"
-    },
-
-    "network": {
-        "format-wifi": "📶 <span color='#ffffff'>{signalStrength}%</span> ",
-        "format-ethernet": "󰈀 <span color='#ffffff'>ETH</span> ",
-        "format-disconnected": "󰤭 <span color='#ffffff'>OFF</span> ",
-        "tooltip-format-wifi": "{essid} ({signalStrength}%)",
-        "interval": 5
-    },
-
-    "custom/colorpicker": {
-        "format": "🎨 ",
-        "tooltip": true,
-        "tooltip-format": "Pick color under cursor",
-        "on-click": "$HOME/.local/bin/waybar-colorpicker"
-    },
-
-    "custom/timer": {
-        "exec": "$HOME/.local/bin/waybar-timer",
-        "interval": 1,
-        "format": "{}",
-        "on-click": "$HOME/.local/bin/waybar-timer --set",
-        "on-click-right": "$HOME/.local/bin/waybar-timer --reset",
-        "tooltip": false
+  "layer": "top",
+  "position": "top",
+  "height": 28,
+  "spacing": 0,
+  "modules-left": [
+    "custom/sky-status",
+    "niri/workspaces"
+  ],
+  "modules-center": [
+    "clock"
+  ],
+  "modules-right": [
+    "custom/ram",
+    "cpu",
+    "custom/gpu",
+    "custom/sep1",
+    "custom/disk-root",
+    "custom/sep2",
+    "custom/disk-nvme1",
+    "custom/sep-dash",
+    "custom/disk-mxpersist",
+    "custom/disk-toshiba",
+    "custom/colorpicker",
+    "tray",
+    "network",
+    "pulseaudio"
+  ],
+  "custom/sky-status": {
+    "exec": "$HOME/.local/bin/sky-status-bar",
+    "return-type": "json",
+    "interval": 300,
+    "format": "{}",
+    "tooltip": true,
+    "on-click": "alacritty -e bash -lc '$HOME/.local/bin/sky-status --long; echo; read -n1'"
+  },
+  "clock": {
+    "interval": 1,
+    "format": "<span color='#ffff00'>{:%a, %e %b %Y  %H:%M:%S}</span>",
+    "tooltip-format": "<tt><small>{calendar}</small></tt>",
+    "calendar": {
+      "mode": "month",
+      "mode-mon-col": 3,
+      "weeks-pos": "right",
+      "on-scroll": 1,
+      "format": {
+        "months": "<span color='#ffead3'><b>{}</b></span>",
+        "days": "<span color='#ecc6d9'><b>{}</b></span>",
+        "weeks": "<span color='#99ffdd'><b>W{}</b></span>",
+        "weekdays": "<span color='#ffcc66'><b>{}</b></span>",
+        "today": "<span color='#ff6699'><b><u>{}</u></b></span>"
+      }
     }
+  },
+  "custom/ram": {
+    "exec": "free -h | awk '/^Mem:/ {print $7}'",
+    "interval": 5,
+    "tooltip": true,
+    "tooltip-format": "Available RAM",
+    "format": "<span color=\"#ff66cc\">{}</span>    "
+  },
+  "cpu": {
+    "interval": 2,
+    "format": "<span color=\"#0000FF\">{usage}%</span>  ",
+    "tooltip": true
+  },
+  "custom/gpu": {
+    "exec": "nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits | awk '{print $1\"%\"}'",
+    "interval": 2,
+    "tooltip": true,
+    "tooltip-format": "GTX 1650 utilisation",
+    "format": "<span color=\"#ffff00\">{}</span>"
+  },
+  "custom/sep1": {
+    "format": " | ",
+    "interval": "once",
+    "tooltip": false
+  },
+  "custom/disk-root": {
+    "exec": "$HOME/.local/bin/waybar-disks root",
+    "interval": 30,
+    "return-type": "json",
+    "format": "{}"
+  },
+  "custom/sep2": {
+    "format": "| ",
+    "interval": "once",
+    "tooltip": false
+  },
+  "custom/disk-nvme1": {
+    "exec": "$HOME/.local/bin/waybar-disks nvme1",
+    "interval": 30,
+    "return-type": "json",
+    "format": "{}"
+  },
+  "custom/sep-dash": {
+    "format": "<span color='#7dcfff'>\u2014</span>",
+    "interval": "once",
+    "tooltip": false
+  },
+  "custom/disk-mxpersist": {
+    "exec": "$HOME/.local/bin/waybar-disks mxpersist",
+    "interval": 30,
+    "return-type": "json",
+    "format": "{}"
+  },
+  "custom/disk-toshiba": {
+    "exec": "$HOME/.local/bin/waybar-disks toshiba",
+    "interval": 10,
+    "return-type": "json",
+    "format": "{}"
+  },
+  "network": {
+    "interval": 5,
+    "format-wifi": "\ud83d\udcf6 {signalStrength}% ",
+    "format-ethernet": "LAN",
+    "format-disconnected": "Offline",
+    "tooltip-format-wifi": "{essid}\nSignal: {signalStrength}%\nIP: {ipaddr}"
+  },
+  "pulseaudio": {
+    "format": "\ud83d\udd0a {volume}% ",
+    "format-muted": "\ud83d\udd07 muted ",
+    "tooltip": true
+  },
+  "tray": {
+    "icon-size": 14,
+    "spacing": 5
+  },
+  "custom/colorpicker": {
+    "format": " \ud83c\udfa8 ",
+    "tooltip": true,
+    "tooltip-format": "Pick color under cursor",
+    "on-click": "$HOME/.local/bin/waybar-colorpicker"
+  }
 }

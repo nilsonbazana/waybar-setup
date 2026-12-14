@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Description: Checks and displays the number of pending system package updates.
 import json, subprocess
 
 def check_updates():

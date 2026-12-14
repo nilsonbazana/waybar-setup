@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Description: Monitors disk usage statistics for Waybar.
+target="$1"
+
+get_disk_json() {
+    local path="$1"
+    local color="$2"
+    local prefix="$3"
+    local suffix="$4"
+
+    read -r total used free pct <<< "$(df -h -BG --output=size,used,avail,pcent "$path" 2>/dev/null | awk 'NR==2 {gsub(/%/, "", $4); print $1, $2, $3, $4}')"
+
+    if [ -z "$free" ]; then
+        return
+    fi
+
+    local text="<span color='${color}'>${prefix}${free}</span>${suffix}"
+    local tooltip="${used} / ${total} on ${path} (${pct}%)"
+
+    printf '{"text": "%s", "tooltip": "%s"}\n' "$text" "$tooltip"
+}
+
+case "$target" in
+    root)
+        get_disk_json "/" "#bb9af7" "" " "
+        ;;
+    nvme1)
+        get_disk_json "/mnt/nvme_p1" "#7dcfff" "" ""
+        ;;
+    mxpersist)
+        get_disk_json "/mnt/MX-Persist" "#7dcfff" "" " "
+        ;;
+    toshiba)
+        if mountpoint -q /run/media/dec2026/2TB_Toshiba1; then
+            get_disk_json "/run/media/dec2026/2TB_Toshiba1" "#9ece6a" "| " " "
+        fi
+        ;;
+esac

@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+# Description: Formats sky and weather conditions specifically for the status bar.
+import json, subprocess, os
+
+sky_bin = os.path.expanduser("~/.local/bin/sky-status")
+
+# 1. Fetch wttr.in weather data (symbol, max temp, wind)
+w_symbol, max_temp, wind = "", "", ""
+cache_file = "/tmp/wttr_cache.json"
+cache_data = {}
+if os.path.exists(cache_file):
+    try:
+        with open(cache_file, "r") as f:
+            cache_data = json.load(f)
+    except Exception:
+        pass
+
+try:
+    res_w = subprocess.run(
+        ["curl", "-s", "--max-time", "3", "wttr.in/?format=%c|%t|%w"],
+        capture_output=True, text=True, timeout=4
+    )
+    if res_w.returncode == 0 and "|" in res_w.stdout:
+        parts_w = res_w.stdout.strip().split("|")
+        if len(parts_w) == 3:
+            w_symbol = parts_w[0].strip()
+            max_temp = parts_w[1].strip().replace("+", ">")
+            wind = parts_w[2].strip()
+            with open(cache_file, "w") as f:
+                json.dump({"w_symbol": w_symbol, "max_temp": max_temp, "wind": wind}, f)
+except Exception:
+    pass
+
+if not w_symbol and cache_data:
+    w_symbol = cache_data.get("w_symbol", "")
+    max_temp = cache_data.get("max_temp", "")
+    wind = cache_data.get("wind", "")
+
+try:
+    res = subprocess.run([sky_bin, "--json"], capture_output=True, text=True, timeout=10)
+    d = json.loads(res.stdout)
+
+    # 2. Astronomy/Station Temperature
+    w = d.get("weather", {})
+    t_val = w.get("temperature", {}).get("value")
+    t_unit = w.get("temperature", {}).get("unit", "")
+    temp = f"{t_val}{t_unit}" if t_val is not None else ""
+    weather_parts = [p for p in [w_symbol, temp, max_temp, wind] if p]
+    weather_str = " ".join(weather_parts)
+
+    # 3. Optimal Window
+    best_win = d.get("forecast", {}).get("best_window") or {}
+    fc_label = best_win.get("label", "")
+    fc_str = f"({fc_label})" if fc_label else ""
+
+    # 4. Cloud cover
+    cloud_data = best_win.get("cloud", {}).get("total", {})
+    if not isinstance(cloud_data, dict) or cloud_data.get("value") is None:
+        cloud_data = d.get("forecast", {}).get("evening_cloud", {}).get("total", {})
+    cloud_val = cloud_data.get("value") if isinstance(cloud_data, dict) else None
+    cloud_str = f"🔭☁{cloud_val}%" if cloud_val is not None else ""
+
+    # 5. Seeing & Transparency with Color Grading (Green -> Yellow -> Red)
+    astro = d.get("astro", {}) or {}
+    seeing_obj = astro.get("seeing") or {}
+    trans_obj = astro.get("transparency") or {}
+
+    seeing_idx = seeing_obj.get("index")
+    seeing_label = seeing_obj.get("label")
+    trans_idx = trans_obj.get("index")
+    trans_label = trans_obj.get("label")
+
+    def get_color(idx):
+        if idx is None:
+            return "#c0caf5"
+        if idx <= 2:
+            return "#9ece6a"  # Green: Optimal / Good (1-2)
+        elif idx <= 4:
+            return "#e0af68"  # Yellow: Moderate / Fair (3-4)
+        else:
+            return "#f7768e"  # Red: Poor / Bad (5-8)
+
+    seeing_color = get_color(seeing_idx)
+    trans_color = get_color(trans_idx)
+
+    seeing_str = f"<span color='{seeing_color}'>〰️{seeing_label}</span>" if seeing_label and seeing_label != "—" else ""
+    trans_str = f"<span color='{trans_color}'>🌌{trans_label}</span>" if trans_label and trans_label != "—" else ""
+
+    # 6. Moon Phase/Illumination & Rise/Set
+    moon = d.get("moon", {}) or {}
+    m_icon = moon.get("icon", "🌔")
+    m_illum = f"{moon.get('illumination', '')}%" if moon.get("illumination") is not None else ""
+    moon_phase = f"{m_icon}{m_illum}".strip()
+
+    m_rise = moon.get("rise", "")
+    m_set = moon.get("set", "")
+    m_times = f"↑{m_rise} ↓{m_set}" if (m_rise and m_set) else ""
+
+    astro_parts = [p for p in [cloud_str, fc_str, seeing_str, trans_str, moon_phase, m_times] if p]
+    astro_str = " ".join(astro_parts)
+
+    if weather_str and astro_str:
+        final_text = f"{weather_str} | {astro_str}"
+    else:
+        final_text = weather_str or astro_str
+
+    # 7. Hover Tooltip with Reference Scales
+    curr_seeing_desc = f"{seeing_label} (Index {seeing_idx}/8)" if seeing_idx else "N/A"
+    curr_trans_desc = f"{trans_label} (Index {trans_idx}/8)" if trans_idx else "N/A"
+
+    tooltip = (
+        f"<b>Current Conditions:</b>\n"
+        f" • Seeing: <span color='{seeing_color}'><b>{curr_seeing_desc}</b></span>\n"
+        f" • Transparency: <span color='{trans_color}'><b>{curr_trans_desc}</b></span>\n\n"
+        f"<b>Reference Scales (7Timer ASTRO: 1 Best → 8 Worst)</b>\n\n"
+        f"<b>Seeing (Angular Resolution FWHM):</b>\n"
+        f" <span color='#9ece6a'>1: &lt;0.5″</span>   (Exceptional / Optimal)\n"
+        f" <span color='#9ece6a'>2: 0.5–0.75″</span> (Good)\n"
+        f" <span color='#e0af68'>3: 0.75–1.0″</span> (Moderate)\n"
+        f" <span color='#e0af68'>4: 1.0–1.25″</span> (Fair)\n"
+        f" <span color='#f7768e'>5: 1.25–1.5″</span> (Poor)\n"
+        f" <span color='#f7768e'>6: 1.5–2.0″</span>  (Bad)\n"
+        f" <span color='#f7768e'>7: 2.0–2.5″</span>  (Very Bad)\n"
+        f" <span color='#f7768e'>8: &gt;2.5″</span>   (Unusable)\n\n"
+        f"<b>Transparency (Extinction mag/airmass):</b>\n"
+        f" <span color='#9ece6a'>1: &lt;0.3</span>    (Pristine / Transparent)\n"
+        f" <span color='#9ece6a'>2: 0.3–0.4</span>  (Good)\n"
+        f" <span color='#e0af68'>3: 0.4–0.5</span>  (Moderate)\n"
+        f" <span color='#e0af68'>4: 0.5–0.6</span>  (Fair)\n"
+        f" <span color='#f7768e'>5: 0.6–0.7</span>  (Poor)\n"
+        f" <span color='#f7768e'>6: 0.7–0.85</span> (Bad)\n"
+        f" <span color='#f7768e'>7: 0.85–1.0</span> (High Extinction)\n"
+        f" <span color='#f7768e'>8: &gt;1.0</span>    (Overcast / Opaque)"
+    )
+
+    print(json.dumps({"text": final_text, "tooltip": tooltip}))
+except Exception:
+    print(json.dumps({"text": "Sky Status Error", "tooltip": "Failed to query sky-status backend."}))

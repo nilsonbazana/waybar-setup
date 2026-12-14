@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Description: Retrieves and formats GPU load and temperature for Waybar.
 import json, subprocess, glob, os
 
 # 1. Dedicated NVIDIA GPU (GTX 1650)

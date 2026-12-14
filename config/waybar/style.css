@@ -83,3 +83,7 @@ tooltip label {
     color: #ff66cc;
     font-feature-settings: "tnum";
 }
+
+#custom-sky-status {
+    margin-right: 14px;
+}

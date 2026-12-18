@@ -11,6 +11,8 @@
     "clock"
   ],
   "modules-right": [
+    "custom/updates",
+    "custom/sep-updates",
     "custom/ram",
     "cpu",
     "custom/gpu",
@@ -52,6 +54,22 @@
       }
     }
   },
+  "custom/updates": {
+    "exec": "$HOME/.local/bin/waybar-updates",
+    "return-type": "json",
+    "interval": 1800,
+    "signal": 8,
+    "format": "{}",
+    "on-click": "alacritty -e bash -c 'sudo dnf upgrade --refresh && flatpak update; pkill -RTMIN+8 waybar 2>/dev/null; echo; read -p \"Press Enter to close...\" dummy'",
+    "tooltip": true
+  },
+
+  "custom/sep-updates": {
+    "format": "🔹 ",
+    "interval": "once",
+    "tooltip": false
+  },
+
   "custom/ram": {
     "exec": "free -h | awk '/^Mem:/ {print $7}'",
     "interval": 5,

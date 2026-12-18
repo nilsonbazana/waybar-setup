@@ -10,6 +10,9 @@ input {
 // Startup services
 spawn-at-startup "/home/dec2026/.local/bin/niri-launch-waybar"
 spawn-at-startup "wl-paste" "--watch" "copyq" "write" "text/plain" "-"
+spawn-at-startup "/home/dec2026/.local/bin/niri-prolific-stack"
+spawn-at-startup "/home/dec2026/.local/bin/niri-wallpaper-restore"
+spawn-at-startup "sh" "-c" "pgrep -x xfce-polkit >/dev/null || exec /usr/libexec/xfce-polkit"
 
 // Default output states
 output "eDP-1" {
@@ -27,12 +30,18 @@ output "HDMI-A-1" {
 
 // Layout baseline
 layout {
+    struts {
+        left 0
+        right 0
+        top 4
+        bottom 4
+    }
     focus-ring {
-        width 3
-        active-color "#00ff00"
+        width 4
+        active-color "#f36600"
         inactive-color "#00000000"
     }
-    gaps 4
+    gaps 0
     center-focused-column "never"
     border {
         off
@@ -54,12 +63,14 @@ window-rule {
 
 window-rule {
     match app-id="^thunar$"
-    open-floating true
     default-column-width { proportion 0.6; }
 }
 
 // Keybindings
 binds {
+    Mod+M { spawn "pkill" "-SIGUSR1" "-x" "waybar"; }
+    Ctrl+Alt+Up { spawn "bash" "-c" "$HOME/.local/bin/niri-osd-notify vol-up"; }
+    Ctrl+Alt+Down { spawn "bash" "-c" "$HOME/.local/bin/niri-osd-notify vol-down"; }
     Ctrl+Mod+Alt+Right { spawn "bash" "-c" "$HOME/.local/bin/niri-rotate-screen cw"; }
     Ctrl+Mod+Alt+Left { spawn "bash" "-c" "$HOME/.local/bin/niri-rotate-screen ccw"; }
     Mod+T { spawn "alacritty"; }
@@ -114,8 +125,6 @@ binds {
     // Display Management Scripts
 
     // Hardware Controls
-    Ctrl+Alt+Up allow-when-locked=true { spawn "bash" "-c" "$HOME/.local/bin/niri-osd-notify vol-up"; }
-    Ctrl+Alt+Down allow-when-locked=true { spawn "bash" "-c" "$HOME/.local/bin/niri-osd-notify vol-down"; }
     XF86AudioRaiseVolume allow-when-locked=true { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%+"; }
     XF86AudioLowerVolume allow-when-locked=true { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%-"; }
     XF86AudioMute allow-when-locked=true { spawn "wpctl" "set-mute" "@DEFAULT_AUDIO_SINK@" "toggle"; }
@@ -126,7 +135,7 @@ binds {
     Mod+Q { close-window; }
 
     // Focus Navigation
-    Mod+H     { focus-column-left; }
+    Mod+H     { set-column-width "1686"; }
     Mod+J     { focus-window-down; }
     Mod+K     { focus-window-up; }
     Mod+L     { focus-column-right; }
@@ -185,5 +194,15 @@ window-rule {
 window-rule {
     match app-id="^(scrcpy|SDL_App)$"
     match title="^2207117BPG$"
+    open-floating true
+}
+
+window-rule {
+    match app-id="^mpv$"
+    default-column-width { fixed 1686; }
+}
+
+window-rule {
+    match app-id="^org\\.mozilla\\.firefox$" title="^Picture-in-Picture$"
     open-floating true
 }

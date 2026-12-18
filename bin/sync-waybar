@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Description: Copies Waybar, Niri, and custom ~/.local/bin scripts into ~/repos/waybar-setup and pushes to GitHub.
+set -e
+
+REPO_DIR="$HOME/repos/waybar-setup"
+
+if [ ! -d "$REPO_DIR/.git" ]; then
+    echo "Error: Repository not found at $REPO_DIR" >&2
+    exit 1
+fi
+
+mkdir -p "$REPO_DIR/config/waybar" "$REPO_DIR/config/niri" "$REPO_DIR/bin"
+
+# Sync current live config files into the repo structure
+cp ~/.config/waybar/config "$REPO_DIR/config/waybar/" 2>/dev/null || true
+cp ~/.config/waybar/config.jsonc "$REPO_DIR/config/waybar/"
+cp ~/.config/waybar/style.css "$REPO_DIR/config/waybar/"
+cp ~/.config/niri/config.kdl "$REPO_DIR/config/niri/" 2>/dev/null || true
+
+# Copy custom Waybar & astronomy bin scripts
+cp ~/.local/bin/waybar-cpu-status "$REPO_DIR/bin/" 2>/dev/null || true
+cp ~/.local/bin/waybar-gpu-status "$REPO_DIR/bin/" 2>/dev/null || true
+cp ~/.local/bin/waybar-updates "$REPO_DIR/bin/" 2>/dev/null || true
+cp ~/.local/bin/waybar-timer "$REPO_DIR/bin/" 2>/dev/null || true
+cp ~/.local/bin/waybar-usb-mount "$REPO_DIR/bin/" 2>/dev/null || true
+cp ~/.local/bin/waybar-reminders "$REPO_DIR/bin/" 2>/dev/null || true
+cp ~/.local/bin/waybar-disks "$REPO_DIR/bin/" 2>/dev/null || true
+cp ~/.local/bin/waybar-colorpicker "$REPO_DIR/bin/" 2>/dev/null || true
+cp ~/.local/bin/sky-status "$REPO_DIR/bin/" 2>/dev/null || true
+cp ~/.local/bin/sky-status-bar "$REPO_DIR/bin/" 2>/dev/null || true
+
+# Copy custom Niri & sync bin scripts (explicit list excludes *.bak files)
+cp ~/.local/bin/niri-launch-waybar "$REPO_DIR/bin/" 2>/dev/null || true
+cp ~/.local/bin/niri-osd-notify "$REPO_DIR/bin/" 2>/dev/null || true
+cp ~/.local/bin/niri-prolific-stack "$REPO_DIR/bin/" 2>/dev/null || true
+cp ~/.local/bin/niri-rotate-screen "$REPO_DIR/bin/" 2>/dev/null || true
+cp ~/.local/bin/niri-toggle-display "$REPO_DIR/bin/" 2>/dev/null || true
+cp ~/.local/bin/niri-wallpaper-daemon "$REPO_DIR/bin/" 2>/dev/null || true
+cp ~/.local/bin/niri-wallpaper-picker "$REPO_DIR/bin/" 2>/dev/null || true
+cp ~/.local/bin/niri-wallpaper-restore "$REPO_DIR/bin/" 2>/dev/null || true
+cp ~/.local/bin/niri-wallpaper-shuffle "$REPO_DIR/bin/" 2>/dev/null || true
+cp ~/.local/bin/sync-waybar "$REPO_DIR/bin/" 2>/dev/null || true
+
+cd "$REPO_DIR"
+git add .
+
+if git diff --staged --quiet; then
+    echo "No changes detected. Repository is already up to date."
+    exit 0
+fi
+
+COMMIT_MSG="${*:-Sync Waybar, Niri, and custom scripts: $(date '+%Y-%m-%d %H:%M:%S')}"
+
+git commit -m "$COMMIT_MSG"
+git push origin main
+
+echo "Successfully committed and pushed updates to GitHub."

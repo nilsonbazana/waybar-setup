@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+export PATH="/usr/bin:/bin:/usr/local/bin:$HOME/.local/bin:$PATH"
+
+OUTPUTS_JSON="$(niri msg --json outputs)" || exit 1
+
+HAS_EDP="$(printf '%s' "$OUTPUTS_JSON" | jq -r 'has("eDP-1")')"
+EDP_DISABLED="$(printf '%s' "$OUTPUTS_JSON" | jq -r '."eDP-1".current_mode == null')"
+HDMI_ACTIVE="$(printf '%s' "$OUTPUTS_JSON" | jq -r '."HDMI-A-1".current_mode != null')"
+
+if [ "$HAS_EDP" != "true" ]; then
+    exit 0
+fi
+
+if [ "$EDP_DISABLED" = "true" ]; then
+    niri msg output "eDP-1" on
+    notify-send -t 2000 "Display" "Dual Monitor Mode Enabled" 2>/dev/null || true
+elif [ "$HDMI_ACTIVE" = "true" ]; then
+    niri msg output "eDP-1" off
+    notify-send -t 2000 "Display" "External Monitor Only Enabled" 2>/dev/null || true
+else
+    notify-send -t 2000 "Display" "Cannot disable eDP-1 (HDMI-A-1 not active)" 2>/dev/null || true
+fi

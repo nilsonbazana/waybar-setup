@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Description: Displays on-screen display (OSD) notifications for hardware toggles.
+ACTION="$1"
+STEP="${2:-5%}"
+
+case "$ACTION" in
+    vol-up)
+        wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ "$STEP+"
+        VOL=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ | awk '{print int($2 * 100)}')
+        notify-send -h string:x-canonical-private-synchronous:osd -h int:value:"$VOL" -t 1200 "Volume" "${VOL}%"
+        ;;
+    vol-down)
+        wpctl set-volume @DEFAULT_AUDIO_SINK@ "$STEP-"
+        VOL=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ | awk '{print int($2 * 100)}')
+        notify-send -h string:x-canonical-private-synchronous:osd -h int:value:"$VOL" -t 1200 "Volume" "${VOL}%"
+        ;;
+    vol-mute)
+        wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle
+        MUTED=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ | grep -q "MUTED" && echo "Muted" || echo "Unmuted")
+        notify-send -h string:x-canonical-private-synchronous:osd -t 1200 "Audio" "$MUTED"
+        ;;
+    bright-up)
+        brightnessctl set "+$STEP" >/dev/null 2>&1
+        VAL=$(brightnessctl -m | cut -d, -f4 | tr -d '%')
+        notify-send -h string:x-canonical-private-synchronous:osd -h int:value:"$VAL" -t 1200 "Brightness" "${VAL}%"
+        ;;
+    bright-down)
+        brightnessctl set "$STEP-" >/dev/null 2>&1
+        VAL=$(brightnessctl -m | cut -d, -f4 | tr -d '%')
+        notify-send -h string:x-canonical-private-synchronous:osd -h int:value:"$VAL" -t 1200 "Brightness" "${VAL}%"
+        ;;
+esac

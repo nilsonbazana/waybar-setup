@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+export PATH="/usr/bin:/bin:/usr/local/bin:$HOME/.local/bin:$PATH"
+DIRECTION="$1" # "cw" or "ccw"
+OUTPUT="HDMI-A-1"
+STATE_FILE="/tmp/niri_rotation_state"
+
+CURRENT=$(cat "$STATE_FILE" 2>/dev/null || echo "normal")
+
+case "$CURRENT" in
+    "normal") [ "$DIRECTION" = "cw" ] && NEXT="90" || NEXT="270" ;;
+    "90")     [ "$DIRECTION" = "cw" ] && NEXT="180" || NEXT="normal" ;;
+    "180")    [ "$DIRECTION" = "cw" ] && NEXT="270" || NEXT="90" ;;
+    "270")    [ "$DIRECTION" = "cw" ] && NEXT="normal" || NEXT="180" ;;
+    *)        NEXT="normal" ;;
+esac
+
+niri msg output "$OUTPUT" transform "$NEXT"
+echo "$NEXT" > "$STATE_FILE"
+notify-send -t 1500 "Screen Rotation" "Output $OUTPUT set to $NEXT" 2>/dev/null || true

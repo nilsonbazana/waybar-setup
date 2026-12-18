@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Description: Starts the per-workspace Niri wallpaper daemon on startup.
+
+~/.local/bin/niri-wallpaper-daemon >/dev/null 2>&1 & disown

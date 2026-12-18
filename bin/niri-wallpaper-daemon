@@ -1,0 +1,286 @@
+#!/usr/bin/env python3
+"""Single-instance per-workspace wallpaper daemon for Niri using swaybg."""
+
+import datetime
+import fcntl
+import json
+import os
+import pathlib
+import random
+import selectors
+import signal
+import subprocess
+import sys
+import time
+
+WALLPAPER_DIR = pathlib.Path.home() / "Pictures" / "Wallpapers"
+FALLBACK = "/usr/share/wallpapers/Next/contents/images/1920x1080.png"
+PID_FILE = pathlib.Path("/tmp/niri-wallpaper-daemon.pid")
+LOCK_FILE = pathlib.Path("/tmp/niri-wallpaper-daemon.lock")
+OFFSET_FILE = pathlib.Path.home() / ".cache" / "wallpaper_week_offset"
+EXTS = {".jpg", ".jpeg", ".png", ".webp", ".jxl"}
+
+stop_requested = False
+reload_requested = False
+
+
+def on_stop(_signum, _frame) -> None:
+    global stop_requested
+    stop_requested = True
+
+
+def on_reload(_signum, _frame) -> None:
+    global reload_requested
+    reload_requested = True
+
+
+def acquire_single_instance() -> int:
+    lock_fd = os.open(LOCK_FILE, os.O_CREAT | os.O_RDWR, 0o600)
+    os.set_inheritable(lock_fd, False)
+    signaled_pids = set()
+    deadline = time.monotonic() + 3.0
+
+    while True:
+        try:
+            fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            break
+        except BlockingIOError:
+            try:
+                old_pid = int(PID_FILE.read_text().strip())
+                if old_pid != os.getpid() and old_pid not in signaled_pids:
+                    os.kill(old_pid, signal.SIGTERM)
+                    signaled_pids.add(old_pid)
+            except (OSError, ValueError):
+                pass
+            if time.monotonic() >= deadline:
+                os.close(lock_fd)
+                sys.exit(1)
+            time.sleep(0.05)
+
+    tmp_pid = PID_FILE.with_suffix(".pid.tmp")
+    tmp_pid.write_text(f"{os.getpid()}\n")
+    os.replace(tmp_pid, PID_FILE)
+    return lock_fd
+
+
+def release_single_instance(lock_fd: int) -> None:
+    try:
+        if PID_FILE.exists() and PID_FILE.read_text().strip() == str(os.getpid()):
+            PID_FILE.unlink()
+    except OSError:
+        pass
+    try:
+        os.close(lock_fd)
+    except OSError:
+        pass
+
+
+def get_active_ws_idx() -> int:
+    try:
+        out = subprocess.check_output(
+            ["niri", "msg", "-j", "workspaces"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+        )
+        for ws in json.loads(out):
+            if ws.get("is_focused"):
+                return int(ws.get("idx", 1))
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError):
+        pass
+    return 1
+
+
+def resolve_wallpaper(ws_idx: int) -> str:
+    files = (
+        sorted(
+            str(p)
+            for p in WALLPAPER_DIR.iterdir()
+            if p.is_file() and p.suffix.lower() in EXTS
+        )
+        if WALLPAPER_DIR.exists()
+        else []
+    )
+    if not files:
+        return FALLBACK
+
+    iso_year, iso_week, _ = datetime.date.today().isocalendar()
+    try:
+        offset = OFFSET_FILE.read_text().strip() if OFFSET_FILE.exists() else "0"
+    except OSError:
+        offset = "0"
+    seed = f"{iso_year}-W{iso_week:02d}:{offset}"
+
+    rng = random.Random(seed)
+    shuffled = files[:]
+    rng.shuffle(shuffled)
+    return shuffled[(max(1, ws_idx) - 1) % len(shuffled)]
+
+
+def stop_proc(proc: subprocess.Popen | None, timeout: float = 0.5) -> None:
+    if proc is None or proc.poll() is not None:
+        return
+    try:
+        proc.terminate()
+        proc.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+    except OSError:
+        pass
+
+
+def cleanup_stray_swaybg(keep_pid: int) -> None:
+    try:
+        out = subprocess.check_output(
+            ["pgrep", "-x", "swaybg"], text=True, stderr=subprocess.DEVNULL
+        )
+    except (OSError, subprocess.SubprocessError):
+        return
+    for token in out.split():
+        try:
+            pid = int(token)
+            if pid != keep_pid:
+                os.kill(pid, signal.SIGTERM)
+        except (OSError, ValueError):
+            pass
+
+
+def main() -> int:
+    global reload_requested
+
+    WALLPAPER_DIR.mkdir(parents=True, exist_ok=True)
+    OFFSET_FILE.parent.mkdir(parents=True, exist_ok=True)
+
+    lock_fd = acquire_single_instance()
+    current_img = ""
+    current_bg: subprocess.Popen | None = None
+    event_proc: subprocess.Popen | None = None
+
+    wake_r, wake_w = os.pipe()
+    os.set_blocking(wake_r, False)
+    os.set_blocking(wake_w, False)
+    os.set_inheritable(wake_r, False)
+    os.set_inheritable(wake_w, False)
+
+    signal.signal(signal.SIGTERM, on_stop)
+    signal.signal(signal.SIGINT, on_stop)
+    signal.signal(signal.SIGUSR1, on_reload)
+    signal.set_wakeup_fd(wake_w, warn_on_full_buffer=False)
+
+    def apply_for_ws(ws_idx: int, force: bool = False) -> None:
+        nonlocal current_img, current_bg
+        target = resolve_wallpaper(ws_idx)
+        if (
+            not force
+            and target == current_img
+            and current_bg is not None
+            and current_bg.poll() is None
+        ):
+            return
+
+        new_bg = subprocess.Popen(
+            ["swaybg", "-m", "fill", "-i", target],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        time.sleep(0.2)
+        if new_bg.poll() is not None:
+            return
+
+        if current_bg is not None and current_bg.pid != new_bg.pid:
+            stop_proc(current_bg)
+        elif current_bg is None:
+            cleanup_stray_swaybg(new_bg.pid)
+
+        current_bg = new_bg
+        current_img = target
+
+    sel = selectors.DefaultSelector()
+    try:
+        apply_for_ws(get_active_ws_idx(), force=True)
+
+        event_proc = subprocess.Popen(
+            ["niri", "msg", "-j", "event-stream"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+        )
+        assert event_proc.stdout is not None
+        ev_fd = event_proc.stdout.fileno()
+        os.set_blocking(ev_fd, False)
+
+        sel.register(wake_r, selectors.EVENT_READ, data="wake")
+        sel.register(ev_fd, selectors.EVENT_READ, data="event")
+
+        ws_map: dict[int, int] = {}
+        buf = b""
+
+        while not stop_requested:
+            for key, _ in sel.select():
+                if key.data == "wake":
+                    while True:
+                        try:
+                            if not os.read(wake_r, 4096):
+                                break
+                        except BlockingIOError:
+                            break
+                    if stop_requested:
+                        break
+                    if reload_requested:
+                        reload_requested = False
+                        apply_for_ws(get_active_ws_idx(), force=True)
+                else:
+                    try:
+                        chunk = os.read(ev_fd, 65536)
+                    except BlockingIOError:
+                        continue
+                    if not chunk:
+                        return 0
+                    buf += chunk
+                    while b"\n" in buf:
+                        raw_line, buf = buf.split(b"\n", 1)
+                        line = raw_line.strip()
+                        if not line:
+                            continue
+                        try:
+                            ev = json.loads(line)
+                        except json.JSONDecodeError:
+                            continue
+                        if "WorkspacesChanged" in ev:
+                            workspaces = ev["WorkspacesChanged"].get("workspaces", [])
+                            ws_map = {w["id"]: int(w["idx"]) for w in workspaces}
+                            for w in workspaces:
+                                if w.get("is_focused"):
+                                    apply_for_ws(int(w["idx"]))
+                        elif "WorkspaceActivated" in ev:
+                            act = ev["WorkspaceActivated"]
+                            if act.get("focused"):
+                                wid = act.get("id")
+                                if wid in ws_map:
+                                    apply_for_ws(ws_map[wid])
+                                else:
+                                    try:
+                                        out = subprocess.check_output(
+                                            ["niri", "msg", "-j", "workspaces"],
+                                            text=True,
+                                            stderr=subprocess.DEVNULL,
+                                        )
+                                        for w in json.loads(out):
+                                            ws_map[w["id"]] = int(w["idx"])
+                                            if w["id"] == wid:
+                                                apply_for_ws(int(w["idx"]))
+                                    except (OSError, subprocess.SubprocessError, ValueError):
+                                        pass
+    finally:
+        sel.close()
+        signal.set_wakeup_fd(-1)
+        os.close(wake_r)
+        os.close(wake_w)
+        stop_proc(event_proc)
+        stop_proc(current_bg)
+        release_single_instance(lock_fd)
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

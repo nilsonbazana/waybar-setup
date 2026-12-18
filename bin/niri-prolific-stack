@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+URL="https://app.prolific.com/studies"
+DELAY="${1:-40}"
+WORKSPACE="${2:-1}"
+LOG="/tmp/niri-prolific-stack.log"
+
+# Screen & floating Prolific stack geometry (1920x1080, Waybar 28px, gaps 4px)
+SCREEN_WIDTH=1920
+GAP=0
+FLOAT_WIDTH=552
+FLOAT_HEIGHT=370
+X_OFFSET=-318
+Y_POSITIONS=(0 355 710)
+
+# Right edge of floating stack is X_OFFSET + FLOAT_WIDTH = 234px -> Galculator target = 230px
+CALC_TARGET_WIDTH=$(( X_OFFSET + FLOAT_WIDTH - GAP ))
+
+# Prevent overlapping runs
+exec 9>/tmp/niri-prolific-stack.lock
+flock -n 9 || exit 0
+
+: > "$LOG"
+log() { printf '[%s] %s\n' "$(date +%H:%M:%S)" "$*" >> "$LOG"; }
+log "Started (DELAY=${DELAY}, WORKSPACE=${WORKSPACE}, TARGET_CALC=${CALC_TARGET_WIDTH}px, X_OFFSET=${X_OFFSET}px)"
+
+# Brief settle delay on cold login when using the default 40s startup mode
+if [ "$DELAY" = "40" ]; then
+    sleep 3
+fi
+
+get_ids_by_regex() {
+    local regex="$1"
+    niri msg -j windows 2>>"$LOG" | jq -r --arg re "$regex" '.[] | select((.app_id // "") | test($re; "i")) | .id' 2>>"$LOG"
+}
+
+wait_for_new_id() {
+    local regex="$1"
+    local before="$2"
+    local id=""
+    for _ in $(seq 1 60); do
+        id=$(niri msg -j windows 2>>"$LOG" | jq -r --arg re "$regex" --arg before "$before" '
+            ($before | split("\n") | map(select(length > 0))) as $old |
+            [.[] | select((.app_id // "") | test($re; "i")) | (.id | tostring)
+             | select(. as $i | $old | index($i) | not)] | last // empty
+        ' 2>>"$LOG")
+        if [ -n "$id" ]; then
+            echo "$id"
+            return 0
+        fi
+        sleep 0.3
+    done
+    return 1
+}
+
+# 1. Tiled Galculator on the left (using compact GTK3 CSS)
+CALC_ACTUAL_WIDTH="$CALC_TARGET_WIDTH"
+before_calc="$(get_ids_by_regex '^galculator$')"
+XDG_CONFIG_HOME="$HOME/.config/galculator-compact" galculator 9>&- >/dev/null 2>&1 &
+if calc_id="$(wait_for_new_id '^galculator$' "$before_calc")"; then
+    log "Galculator window id=$calc_id"
+    sleep 0.3
+    niri msg action move-window-to-workspace --window-id "$calc_id" --focus false "$WORKSPACE" >>"$LOG" 2>&1
+    niri msg action move-window-to-tiling --id "$calc_id" >>"$LOG" 2>&1
+    niri msg action set-window-width --id "$calc_id" "$CALC_TARGET_WIDTH" >>"$LOG" 2>&1
+    sleep 0.3
+    measured_w=$(niri msg -j windows 2>>"$LOG" | jq -r --argjson id "$calc_id" '.[] | select(.id == $id) | .layout.window_size[0] // empty')
+    if [[ "$measured_w" =~ ^[0-9]+$ ]] && [ "$measured_w" -gt 0 ]; then
+        CALC_ACTUAL_WIDTH="$measured_w"
+    fi
+    log "Galculator rendered width=${CALC_ACTUAL_WIDTH}px"
+else
+    log "WARNING: Timed out waiting for Galculator"
+fi
+
+# Fill the exact remainder of the 1920px screen with Firefox Home
+FF_HOME_WIDTH=$(( SCREEN_WIDTH - GAP - CALC_ACTUAL_WIDTH ))
+log "Computed FF_HOME_WIDTH=${FF_HOME_WIDTH}px"
+
+# 2. Tiled Firefox Home occupying the remaining area on the right
+before_ff="$(get_ids_by_regex '^org\.mozilla\.firefox$')"
+firefox --new-window 9>&- >/dev/null 2>&1 &
+if ff_home_id="$(wait_for_new_id '^org\.mozilla\.firefox$' "$before_ff")"; then
+    log "Firefox Home window id=$ff_home_id"
+    sleep 0.3
+    niri msg action move-window-to-workspace --window-id "$ff_home_id" --focus false "$WORKSPACE" >>"$LOG" 2>&1
+    niri msg action move-window-to-tiling --id "$ff_home_id" >>"$LOG" 2>&1
+    niri msg action set-window-width --id "$ff_home_id" "$FF_HOME_WIDTH" >>"$LOG" 2>&1
+else
+    log "WARNING: Timed out waiting for Firefox Home"
+fi
+
+# 3. Three staggered floating Prolific windows locked to X_OFFSET=-318
+for i in "${!Y_POSITIONS[@]}"; do
+    y="${Y_POSITIONS[$i]}"
+    before_ids="$(get_ids_by_regex '^org\.mozilla\.firefox$')"
+
+    firefox --new-window "$URL" 9>&- >/dev/null 2>&1 &
+
+    if win_id="$(wait_for_new_id '^org\.mozilla\.firefox$' "$before_ids")"; then
+        log "Prolific #$((i+1)) window id=$win_id (x=$X_OFFSET, y=$y)"
+        sleep 0.3
+        niri msg action move-window-to-workspace --window-id "$win_id" --focus false "$WORKSPACE" >>"$LOG" 2>&1
+        niri msg action move-window-to-floating --id "$win_id" >>"$LOG" 2>&1
+        niri msg action set-window-width --id "$win_id" "$FLOAT_WIDTH" >>"$LOG" 2>&1
+        niri msg action set-window-height --id "$win_id" "$FLOAT_HEIGHT" >>"$LOG" 2>&1
+        niri msg action move-floating-window --id "$win_id" -x 0 -y "$y" >>"$LOG" 2>&1
+        niri msg action move-floating-window --id "$win_id" --x="$X_OFFSET" >>"$LOG" 2>&1
+    else
+        log "WARNING: Timed out waiting for Prolific #$((i+1))"
+    fi
+
+    if [ "$i" -lt $(( ${#Y_POSITIONS[@]} - 1 )) ]; then
+        sleep "$DELAY"
+    fi
+done
+
+log "Done"

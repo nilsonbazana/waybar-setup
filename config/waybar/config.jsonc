@@ -26,7 +26,8 @@
     "custom/colorpicker",
     "tray",
     "network",
-    "pulseaudio"
+    "pulseaudio",
+    "custom/memory"
   ],
   "custom/sky-status": {
     "exec": "$HOME/.local/bin/sky-status-bar",
@@ -152,5 +153,10 @@
   "custom/clock-pad": {
     "format": "   ",
     "tooltip": false
+  },
+  "custom/memory": {
+    "exec": "$HOME/.local/bin/waybar-memory",
+    "interval": 5,
+    "return-type": "json"
   }
 }

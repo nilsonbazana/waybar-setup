@@ -54,7 +54,7 @@ if [ -z "$pkg_temp" ]; then
 fi
 
 temp_label="${pkg_temp:-N/A}"
-lines=()
+lines=("Temp: ${temp_label}")
 total_pct=0
 count=0
 
@@ -69,7 +69,7 @@ for i in "${!s1[@]}"; do
   count=$((count + 1))
 
   num="${name1#cpu}"
-  lines+=("$(printf 'cpu%s: %3d%%  %s' "$num" "$pct" "$temp_label")")
+  lines+=("$(printf 'cpu%s: %3d%%' "$num" "$pct")")
 done
 
 avg_pct=0

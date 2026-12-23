@@ -85,7 +85,7 @@
   "custom/gpu": {
     "exec": "$HOME/.local/bin/waybar-gpu",
     "interval": 3,
-    "return-type": "text"
+    "return-type": "json"
   },
   "custom/sep1": {
     "format": " | ",

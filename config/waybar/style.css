@@ -69,15 +69,6 @@ tooltip label {
 }
 
 #custom-cpu,
-#custom-gpu {
-  color: #ffff00;
-}
-
-#custom-gpu {
-    margin-right: 0px;
-    padding-right: 0px;
-}
-
 #memory {
     color: #ff66cc;
     font-feature-settings: "tnum";
@@ -94,4 +85,12 @@ tooltip label {
   margin: 0;
   font-size: 0;
   opacity: 0;
+}
+
+#custom-gpu.amd {
+  color: #ffff00;
+}
+
+#custom-gpu.nv {
+  color: #ff2a2a;
 }

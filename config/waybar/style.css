@@ -78,6 +78,20 @@ tooltip label {
     margin-right: 14px;
 }
 
+
+#custom-gpu.amd {
+  color: #ffff00;
+}
+
+#custom-gpu.nv {
+  color: #ff2a2a;
+}
+
+#clock {
+  margin-left: 18px;
+  margin-right: 6px;
+}
+
 #custom-updates.empty,
 #custom-sep-updates.empty {
   min-width: 0;
@@ -87,10 +101,7 @@ tooltip label {
   opacity: 0;
 }
 
-#custom-gpu.amd {
-  color: #ffff00;
-}
-
-#custom-gpu.nv {
-  color: #ff2a2a;
+#custom-updates.pending {
+  color: #ffcc00;
+  font-weight: 600;
 }

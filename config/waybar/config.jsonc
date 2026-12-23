@@ -5,11 +5,11 @@
   "spacing": 0,
   "modules-left": [
     "custom/sky-status",
-    "niri/workspaces"
+    "niri/workspaces",
+    "clock",
+    "custom/clock-pad"
   ],
-  "modules-center": [
-    "clock"
-  ],
+  "modules-center": [],
   "modules-right": [
     "custom/updates",
     "custom/sep-updates",
@@ -63,13 +63,14 @@
     "on-click": "alacritty -e bash -c 'sudo dnf upgrade --refresh && flatpak update; pkill -RTMIN+8 waybar 2>/dev/null; echo; read -p \"Press Enter to close...\" dummy'",
     "tooltip": true
   },
-
   "custom/sep-updates": {
-    "format": "🔹 ",
-    "interval": "once",
-    "tooltip": false
+    "exec": "$HOME/.local/bin/waybar-updates",
+    "return-type": "json",
+    "format": "{alt}",
+    "format-alt": "",
+    "interval": 1800,
+    "signal": 8
   },
-
   "custom/ram": {
     "exec": "free -h | awk '/^Mem:/ {print $7}'",
     "interval": 5,
@@ -147,5 +148,9 @@
     "tooltip": true,
     "tooltip-format": "Pick color under cursor",
     "on-click": "$HOME/.local/bin/waybar-colorpicker"
+  },
+  "custom/clock-pad": {
+    "format": "   ",
+    "tooltip": false
   }
 }

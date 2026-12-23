@@ -14,7 +14,7 @@
     "custom/updates",
     "custom/sep-updates",
     "custom/ram",
-    "cpu",
+    "custom/cpu-status",
     "custom/gpu",
     "custom/sep1",
     "custom/disk-root",
@@ -26,8 +26,7 @@
     "custom/colorpicker",
     "tray",
     "network",
-    "pulseaudio",
-    "custom/memory"
+    "pulseaudio"
   ],
   "custom/sky-status": {
     "exec": "$HOME/.local/bin/sky-status-bar",
@@ -73,11 +72,12 @@
     "signal": 8
   },
   "custom/ram": {
-    "exec": "free -h | awk '/^Mem:/ {print $7}'",
+    "exec": "$HOME/.local/bin/waybar-memory",
     "interval": 5,
     "tooltip": true,
     "tooltip-format": "Available RAM",
-    "format": "<span color=\"#ff66cc\">{}</span>    "
+    "format": "<span color=\"#ff66cc\">{}</span>    ",
+    "return-type": "json"
   },
   "cpu": {
     "interval": 2,
@@ -154,9 +154,9 @@
     "format": "   ",
     "tooltip": false
   },
-  "custom/memory": {
-    "exec": "$HOME/.local/bin/waybar-memory",
-    "interval": 5,
+  "custom/cpu-status": {
+    "exec": "$HOME/.local/bin/waybar-cpu-status",
+    "interval": 3,
     "return-type": "json"
   }
 }

@@ -17,8 +17,9 @@ mapfile -t s2 < <(read_cpu_stat)
 declare -A core_temp
 if command -v sensors >/dev/null 2>&1; then
   while IFS= read -r line; do
-    if [[ "$line" =~ ^(Core|Tccd|CPU)[[:space:]]*([0-9]+):[[:space:]]*\+?([0-9.]+) ]]; then
-      core_temp["${BASH_REMATCH[2]}"]="${BASH_REMATCH[3]%.*}°C"
+    if [[ "$line" =~ ^(Core|Tccd|CPU|edge|Tctl)[[:space:]]*([0-9]*):[[:space:]]*\+?([0-9.]+) ]]; then
+      idx="${BASH_REMATCH[2]:-0}"
+      core_temp["$idx"]="${BASH_REMATCH[3]%.*}°C"
     fi
   done < <(sensors 2>/dev/null || true)
 fi
@@ -49,12 +50,14 @@ for i in "${!s1[@]}"; do
 
   num="${name1#cpu}"
   temp="${core_temp[$num]:-${pkg_temp:-N/A}}"
-  tooltip+="$(printf 'cpu%s: %3d%%  %s\n' "$num" "$pct" "$temp")"
+  tooltip+=$(printf 'cpu%s: %3d%%  %s\n' "$num" "$pct" "$temp")
 done
 
 avg_pct=0
 [ "$count" -gt 0 ] && avg_pct=$((total_pct / count))
 
-jq -cn --arg text "CPU ${avg_pct}%" --arg tooltip "${tooltip%$'\n'}" \
-  '{text: $text, tooltip: $tooltip}' 2>/dev/null || \
-  printf '{"text":"CPU %s%%","tooltip":"%s"}\n' "$avg_pct" "$(printf '%s' "${tooltip%$'\n'}" | sed ':a;N;$!ba;s/\n/\\n/g')"
+python3 -c '
+import json, sys
+text, tip = sys.argv[1], sys.argv[2].rstrip("\n")
+print(json.dumps({"text": text, "tooltip": tip}))
+' "CPU ${avg_pct}%" "$tooltip"

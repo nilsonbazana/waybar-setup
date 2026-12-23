@@ -19,7 +19,6 @@ cp ~/.config/niri/config.kdl "$REPO_DIR/config/niri/" 2>/dev/null || true
 
 # Copy custom Waybar & astronomy bin scripts
 cp ~/.local/bin/waybar-cpu-status "$REPO_DIR/bin/" 2>/dev/null || true
-cp ~/.local/bin/waybar-gpu-status "$REPO_DIR/bin/" 2>/dev/null || true
 cp ~/.local/bin/waybar-updates "$REPO_DIR/bin/" 2>/dev/null || true
 cp ~/.local/bin/waybar-timer "$REPO_DIR/bin/" 2>/dev/null || true
 cp ~/.local/bin/waybar-usb-mount "$REPO_DIR/bin/" 2>/dev/null || true

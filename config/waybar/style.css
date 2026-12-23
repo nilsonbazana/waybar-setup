@@ -70,8 +70,7 @@ tooltip label {
 
 #custom-cpu,
 #custom-gpu {
-    min-width: 48px;
-    font-feature-settings: "tnum";
+  color: #ffff00;
 }
 
 #custom-gpu {

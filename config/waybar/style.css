@@ -115,3 +115,15 @@ tooltip label {
   color: #38bdf8;
   margin-right: 10px;
 }
+
+#custom-wifi.wifi-5g {
+  color: #00ff00;
+}
+
+#custom-wifi.wifi-other {
+  color: #ff2a2a;
+}
+
+#custom-wifi.disconnected {
+  color: #ff2a2a;
+}

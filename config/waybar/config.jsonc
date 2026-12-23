@@ -25,7 +25,7 @@
     "custom/disk-toshiba",
     "custom/colorpicker",
     "tray",
-    "network",
+    "custom/wifi",
     "pulseaudio"
   ],
   "custom/sky-status": {
@@ -154,6 +154,11 @@
   "custom/cpu-status": {
     "exec": "$HOME/.local/bin/waybar-cpu-status",
     "interval": 3,
+    "return-type": "json"
+  },
+  "custom/wifi": {
+    "exec": "$HOME/.local/bin/waybar-wifi",
+    "interval": 5,
     "return-type": "json"
   }
 }

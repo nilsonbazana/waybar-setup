@@ -16,7 +16,7 @@ fi
 
 total=$((dnf_count + flatpak_count))
 if [ "$total" -gt 0 ]; then
-  printf '{"text":" %s !","tooltip":"dnf: %s | flatpak: %s","class":"pending"}\n' "$total" "$dnf_count" "$flatpak_count"
+  printf '{"text":"⚠️ %s","tooltip":"dnf: %s | flatpak: %s","class":"pending"}\n' "$total" "$dnf_count" "$flatpak_count"
 else
   printf '{"text":"","class":"empty"}\n'
 fi

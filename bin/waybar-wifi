@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -u
+
+ssid=""
+signal=""
+
+if command -v nmcli >/dev/null 2>&1; then
+  line=$(nmcli -t -f active,ssid,signal dev wifi 2>/dev/null | awk -F: '$1=="yes"{print $2 ":" $3; exit}')
+  ssid="${line%%:*}"
+  signal="${line##*:}"
+fi
+
+if [ -z "$ssid" ]; then
+  printf '{"text":"󰤮","class":"disconnected","tooltip":"Wi-Fi disconnected"}\n'
+  exit 0
+fi
+
+class="wifi-other"
+if [[ "$ssid" == *5G* ]]; then
+  class="wifi-5g"
+fi
+
+label="${signal:+${signal}%}"
+[ -z "$label" ] && label="$ssid"
+
+python3 -c '
+import json, sys
+text, cls, tip = sys.argv[1], sys.argv[2], sys.argv[3]
+print(json.dumps({"text": text, "class": cls, "tooltip": tip}))
+' "$label" "$class" "SSID: $ssid${signal:+ | Signal: ${signal}%}"

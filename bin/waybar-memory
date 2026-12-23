@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -u
+
+mem_info=$(free -m | awk '/^Mem:/ {
+  used_gib = $3 / 1024
+  free_gib = $7 / 1024
+  printf "%.1f %.1f", used_gib, free_gib
+}')
+used_gib=$(printf '%s' "$mem_info" | awk '{print $1}')
+free_gib=$(printf '%s' "$mem_info" | awk '{print $2}')
+
+top_procs=$(ps -eo comm,rss --no-headers | awk '
+  {
+    name=$1
+    gib=$2/1048576
+    sum[name]+=gib
+  }
+  END {
+    for (n in sum) printf "%.6f\t%s\n", sum[n], n
+  }' | sort -nr -k1,1 | head -n 6 | awk '{printf "%s: %.2f GiB\n", $2, $1}')
+
+tooltip=$(printf 'Used: %s GiB\nTop 6:\n%s' "$used_gib" "${top_procs%$'\n'}")
+
+python3 -c '
+import json, sys
+text, tip = sys.argv[1], sys.argv[2]
+print(json.dumps({"text": text, "tooltip": tip}))
+' "${free_gib} GiB" "$tooltip"

@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+set -u
+
+active="AMD"
+if command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi --query-compute-apps=pid --format=csv,noheader 2>/dev/null | grep -q '[0-9]'; then
+  active="NV"
+fi
+
+amd_util=""
+amd_temp=""
+amd_vram_total_gib=""
+amd_vram_used_gib=""
+for d in /sys/class/drm/card*/device; do
+  [ -r "$d/vendor" ] && [ "$(cat "$d/vendor" 2>/dev/null)" = "0x1002" ] || continue
+  if [ -r "$d/gpu_busy_percent" ]; then
+    amd_util=$(cat "$d/gpu_busy_percent" 2>/dev/null | tr -d ' ')
+  fi
+  hwmon=$(ls -d "$d"/hwmon/hwmon* 2>/dev/null | head -n1 || true)
+  if [ -n "$hwmon" ] && [ -r "$hwmon/temp1_input" ]; then
+    amd_temp=$(awk '{printf "%.0f", $1/1000}' "$hwmon/temp1_input" 2>/dev/null)
+  fi
+  if [ -r "$d/mem_info_vram_total" ]; then
+    amd_vram_total_gib=$(awk '{printf "%.2f", $1/1073741824}' "$d/mem_info_vram_total" 2>/dev/null)
+  fi
+  if [ -r "$d/mem_info_vram_used" ]; then
+    amd_vram_used_gib=$(awk '{printf "%.2f", $1/1073741824}' "$d/mem_info_vram_used" 2>/dev/null)
+  fi
+  break
+done
+
+if [ "$active" = "NV" ]; then
+  nv_csv=$(nvidia-smi --query-gpu=utilization.gpu,temperature.gpu,memory.used,memory.total --format=csv,noheader,nounits 2>/dev/null | head -n1)
+  nv_util=$(printf '%s' "$nv_csv" | awk -F',' '{gsub(/ /,"",$1); print $1}')
+  nv_temp=$(printf '%s' "$nv_csv" | awk -F',' '{gsub(/ /,"",$2); print $2}')
+  nv_vram_used_gib=$(printf '%s' "$nv_csv" | awk -F',' '{gsub(/ /,"",$3); printf "%.2f", $3/1024}')
+  nv_vram_total_gib=$(printf '%s' "$nv_csv" | awk -F',' '{gsub(/ /,"",$4); printf "%.2f", $4/1024}')
+
+  tooltip=$(printf 'VRAM: %s GiB out of %s GiB\nTemp: %s°C' \
+    "${nv_vram_used_gib:-?}" "${nv_vram_total_gib:-?}" "${nv_temp:-?}")
+
+  python3 -c '
+import json, sys
+text, cls, tip = sys.argv[1], sys.argv[2], sys.argv[3]
+print(json.dumps({"text": text, "class": cls, "tooltip": tip}))
+' "NV ${nv_util:-?}%" "nv" "$tooltip"
+else
+  tooltip=$(printf 'VRAM: %s GiB out of %s GiB\nTemp: %s°C' \
+    "${amd_vram_used_gib:-?}" "${amd_vram_total_gib:-?}" "${amd_temp:-?}")
+
+  python3 -c '
+import json, sys
+text, cls, tip = sys.argv[1], sys.argv[2], sys.argv[3]
+print(json.dumps({"text": text, "class": cls, "tooltip": tip}))
+' "AMD ${amd_util:-?}%" "amd" "$tooltip"
+fi

@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -u
+
+dnf_out=$(dnf -q check-upgrade 2>/dev/null)
+dnf_rc=$?
+
+dnf_count=0
+if [ "$dnf_rc" -eq 100 ]; then
+  dnf_count=$(printf '%s\n' "$dnf_out" | awk 'NF >= 3 && $1 !~ /^(Last|Obsoleting|Security)/ {c++} END {print c+0}')
+fi
+
+flatpak_count=0
+if command -v flatpak >/dev/null 2>&1; then
+  flatpak_count=$(flatpak remote-ls --updates 2>/dev/null | awk 'NF {c++} END {print c+0}')
+fi
+
+total=$((dnf_count + flatpak_count))
+if [ "$total" -gt 0 ]; then
+  printf '{"text":" %s","tooltip":"dnf: %s | flatpak: %s","class":"pending"}\n' "$total" "$dnf_count" "$flatpak_count"
+else
+  printf '{"text":"","class":"empty"}\n'
+fi

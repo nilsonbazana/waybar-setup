@@ -83,11 +83,9 @@
     "tooltip": true
   },
   "custom/gpu": {
-    "exec": "nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits | awk '{print $1\"%\"}'",
-    "interval": 2,
-    "tooltip": true,
-    "tooltip-format": "GTX 1650 utilisation",
-    "format": "<span color=\"#ffff00\">{}</span>"
+    "exec": "$HOME/.local/bin/waybar-gpu",
+    "interval": 3,
+    "return-type": "text"
   },
   "custom/sep1": {
     "format": " | ",

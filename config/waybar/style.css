@@ -105,3 +105,8 @@ tooltip label {
   color: #ffcc00;
   font-weight: 600;
 }
+
+#custom-cpu-status {
+  color: #38bdf8;
+  margin-right: 10px;
+}

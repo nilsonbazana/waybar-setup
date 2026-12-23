@@ -34,7 +34,7 @@ for z in /sys/class/thermal/thermal_zone*; do
   fi
 done
 
-tooltip=""
+lines=()
 total_pct=0
 count=0
 
@@ -50,14 +50,15 @@ for i in "${!s1[@]}"; do
 
   num="${name1#cpu}"
   temp="${core_temp[$num]:-${pkg_temp:-N/A}}"
-  tooltip+=$(printf 'cpu%s: %3d%%  %s\n' "$num" "$pct" "$temp")
+  lines+=("$(printf 'cpu%s: %3d%%  %s' "$num" "$pct" "$temp")")
 done
 
 avg_pct=0
 [ "$count" -gt 0 ] && avg_pct=$((total_pct / count))
+tooltip=$(printf '%s\n' "${lines[@]}")
 
 python3 -c '
 import json, sys
 text, tip = sys.argv[1], sys.argv[2].rstrip("\n")
 print(json.dumps({"text": text, "tooltip": tip}))
-' "CPU ${avg_pct}%" "$tooltip"
+' "${avg_pct}%" "$tooltip"

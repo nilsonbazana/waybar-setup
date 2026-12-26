@@ -25,21 +25,43 @@ if [ -z "$SELECTED_IMAGE" ]; then
     exit 0
 fi
 
-# Update or append WS_IDX mapping (and default if missing)
-python3 - "$CONF_FILE" "$WS_IDX" "$SELECTED_IMAGE" << 'PY'
+# Strictly require a regular file directly inside WALLPAPER_DIR (ignore subfolders & symlinks)
+if ! python3 - "$WALLPAPER_DIR" "$SELECTED_IMAGE" << 'PY'
+import pathlib, sys
+wall_dir = pathlib.Path(sys.argv[1]).resolve()
+selected = pathlib.Path(sys.argv[2])
+if selected.is_symlink() or not selected.is_file() or selected.resolve().parent != wall_dir:
+    sys.exit(1)
+PY
+then
+    notify-send -u normal -t 3000 "Wallpaper Rejected" "Please select an image directly inside ~/Pictures/Wallpapers (subfolders are ignored)."
+    exit 1
+fi
+
+# Update or append WS_IDX mapping, pruning any stale or non-top-level entries
+python3 - "$CONF_FILE" "$WALLPAPER_DIR" "$WS_IDX" "$SELECTED_IMAGE" << 'PY'
 import sys, pathlib
 conf_path = pathlib.Path(sys.argv[1])
-key, val = sys.argv[2], sys.argv[3]
+wall_dir = pathlib.Path(sys.argv[2]).resolve()
+key, val = sys.argv[3], sys.argv[4]
+
+def is_valid_top_level(path_str: str) -> bool:
+    p = pathlib.Path(path_str)
+    return not p.is_symlink() and p.is_file() and p.resolve().parent == wall_dir
+
 lines = conf_path.read_text().splitlines() if conf_path.exists() else []
 out = []
 found_key = False
 found_default = False
 for line in lines:
-    if line.startswith(f"{key}="):
+    if "=" not in line:
+        continue
+    k, v = line.split("=", 1)
+    if k == key:
         out.append(f"{key}={val}")
         found_key = True
-    else:
-        if line.startswith("default="):
+    elif is_valid_top_level(v):
+        if k == "default":
             found_default = True
         out.append(line)
 if not found_key:

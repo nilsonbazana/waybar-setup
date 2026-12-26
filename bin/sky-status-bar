@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 # Description: Formats sky and weather conditions specifically for the status bar.
-import json, subprocess, os
+import json, subprocess, os, argparse, re
+
+parser = argparse.ArgumentParser(description="Format sky and weather conditions for Waybar.")
+parser.add_argument("--part", choices=("all", "weather", "astro"), default="all",
+                    help="Which section to output (default: all).")
+args = parser.parse_args()
 
 sky_bin = os.path.expanduser("~/.local/bin/sky-status")
 
-# 1. Fetch wttr.in weather data (symbol, max temp, wind)
-w_symbol, max_temp, wind = "", "", ""
+# 1. Fetch wttr.in weather data (symbol, max temp, feels like, wind)
+w_symbol, max_temp, feels_like, wind = "", "", "", ""
 cache_file = "/tmp/wttr_cache.json"
 cache_data = {}
 if os.path.exists(cache_file):
@@ -17,23 +22,25 @@ if os.path.exists(cache_file):
 
 try:
     res_w = subprocess.run(
-        ["curl", "-s", "--max-time", "3", "wttr.in/?format=%c|%t|%w"],
+        ["curl", "-s", "--max-time", "3", "wttr.in/?format=%c|%t|%f|%w"],
         capture_output=True, text=True, timeout=4
     )
     if res_w.returncode == 0 and "|" in res_w.stdout:
         parts_w = res_w.stdout.strip().split("|")
-        if len(parts_w) == 3:
+        if len(parts_w) == 4:
             w_symbol = parts_w[0].strip()
             max_temp = parts_w[1].strip().replace("+", ">")
-            wind = parts_w[2].strip()
+            feels_like = parts_w[2].strip().lstrip("+")
+            wind = parts_w[3].strip()
             with open(cache_file, "w") as f:
-                json.dump({"w_symbol": w_symbol, "max_temp": max_temp, "wind": wind}, f)
+                json.dump({"w_symbol": w_symbol, "max_temp": max_temp, "feels_like": feels_like, "wind": wind}, f)
 except Exception:
     pass
 
 if not w_symbol and cache_data:
     w_symbol = cache_data.get("w_symbol", "")
     max_temp = cache_data.get("max_temp", "")
+    feels_like = cache_data.get("feels_like", "")
     wind = cache_data.get("wind", "")
 
 try:
@@ -45,7 +52,9 @@ try:
     t_val = w.get("temperature", {}).get("value")
     t_unit = w.get("temperature", {}).get("unit", "")
     temp = f"{t_val}{t_unit}" if t_val is not None else ""
-    weather_parts = [p for p in [w_symbol, temp, max_temp, wind] if p]
+    wind_bar = re.sub(r"\s*km/h$", "", wind, flags=re.IGNORECASE).strip()
+    wind_bar = re.sub(r"^([^\d\s]+)\s*(\d)", r"\1 \2", wind_bar)
+    weather_parts = [p for p in [w_symbol, temp, max_temp, wind_bar] if p]
     weather_str = " ".join(weather_parts)
 
     # 3. Optimal Window
@@ -53,12 +62,16 @@ try:
     fc_label = best_win.get("label", "")
     fc_str = f"({fc_label})" if fc_label else ""
 
-    # 4. Cloud cover
-    cloud_data = best_win.get("cloud", {}).get("total", {})
+    # 4. Cloud cover (total + low/mid/high layers from Open-Meteo)
+    cloud_obj = best_win.get("cloud") or {}
+    cloud_source = f"Best Window {fc_label}" if fc_label else "Best Window"
+    cloud_data = cloud_obj.get("total", {})
     if not isinstance(cloud_data, dict) or cloud_data.get("value") is None:
-        cloud_data = d.get("forecast", {}).get("evening_cloud", {}).get("total", {})
+        cloud_obj = d.get("forecast", {}).get("evening_cloud") or {}
+        cloud_source = "Evening"
+        cloud_data = cloud_obj.get("total", {})
     cloud_val = cloud_data.get("value") if isinstance(cloud_data, dict) else None
-    cloud_str = f"🔭☁{cloud_val}%" if cloud_val is not None else ""
+    cloud_str = f"\u2601\ufe0e {cloud_val}%" if cloud_val is not None else ""
 
     # 5. Seeing & Transparency with Color Grading (Green -> Yellow -> Red)
     astro = d.get("astro", {}) or {}
@@ -83,20 +96,33 @@ try:
     seeing_color = get_color(seeing_idx)
     trans_color = get_color(trans_idx)
 
-    seeing_str = f"<span color='{seeing_color}'>〰️{seeing_label}</span>" if seeing_label and seeing_label != "—" else ""
-    trans_str = f"<span color='{trans_color}'>🌌{trans_label}</span>" if trans_label and trans_label != "—" else ""
+    seeing_str = f"<span color='{seeing_color}'><span font_family='Font Awesome 7 Free' font_weight='400'>\uf06e</span> {seeing_idx}</span>" if seeing_idx else ""
+    trans_str = f"<span color='{trans_color}'><span font_family='Font Awesome 7 Free' font_weight='400'>\uf3a5</span> {trans_idx}</span>" if trans_idx else ""
 
-    # 6. Moon Phase/Illumination & Rise/Set
+    # 6. Moon Phase/Illumination & Rise/Set (Southern Hemisphere: waxing lit LEFT, waning lit RIGHT)
+    # Using Weather Icons filled glyphs from Symbols Nerd Font Mono (15x15 px)
+    MOON_SOUTH = {
+        "New Moon": "\ue38d",
+        "Waxing Crescent": "\ue3a5",
+        "First Quarter": "\ue3a2",
+        "Waxing Gibbous": "\ue39e",
+        "Full Moon": "\ue39b",
+        "Waning Gibbous": "\ue397",
+        "Last Quarter": "\ue394",
+        "Waning Crescent": "\ue390",
+    }
     moon = d.get("moon", {}) or {}
-    m_icon = moon.get("icon", "🌔")
+    m_glyph = MOON_SOUTH.get(moon.get("phase", ""), "\ue39b")
+    m_icon = f"<span font_family='Symbols Nerd Font Mono'>{m_glyph}</span>"
     m_illum = f"{moon.get('illumination', '')}%" if moon.get("illumination") is not None else ""
-    moon_phase = f"{m_icon}{m_illum}".strip()
+    moon_phase = f"{m_icon} {m_illum}".strip()
 
     m_rise = moon.get("rise", "")
     m_set = moon.get("set", "")
-    m_times = f"↑{m_rise} ↓{m_set}" if (m_rise and m_set) else ""
+    m_times = f"↑ {m_rise} ↓ {m_set}" if (m_rise and m_set) else ""
 
-    astro_parts = [p for p in [cloud_str, fc_str, seeing_str, trans_str, moon_phase, m_times] if p]
+    moon_part = f" {moon_phase}" if moon_phase else ""
+    astro_parts = [p for p in [cloud_str, fc_str, seeing_str, trans_str, moon_part, m_times] if p]
     astro_str = " ".join(astro_parts)
 
     if weather_str and astro_str:
@@ -108,7 +134,29 @@ try:
     curr_seeing_desc = f"{seeing_label} (Index {seeing_idx}/8)" if seeing_idx else "N/A"
     curr_trans_desc = f"{trans_label} (Index {trans_idx}/8)" if trans_idx else "N/A"
 
+    def cloud_color(val):
+        if val is None:
+            return "#c0caf5"
+        if val <= 25:
+            return "#9ece6a"
+        elif val <= 60:
+            return "#e0af68"
+        else:
+            return "#f7768e"
+
+    def fmt_cloud(key):
+        obj = cloud_obj.get(key) or {}
+        val = obj.get("value") if isinstance(obj, dict) else None
+        if val is None:
+            return "N/A"
+        return f"<span color='{cloud_color(val)}'><b>{val}%</b></span>"
+
     tooltip = (
+        f"<b>Cloud Cover ({cloud_source}):</b>\n"
+        f" • High:  {fmt_cloud('high')}\n"
+        f" • Mid:   {fmt_cloud('mid')}\n"
+        f" • Low:   {fmt_cloud('low')}\n"
+        f" • Total: {fmt_cloud('total')}\n\n"
         f"<b>Current Conditions:</b>\n"
         f" • Seeing: <span color='{seeing_color}'><b>{curr_seeing_desc}</b></span>\n"
         f" • Transparency: <span color='{trans_color}'><b>{curr_trans_desc}</b></span>\n\n"
@@ -133,6 +181,19 @@ try:
         f" <span color='#f7768e'>8: &gt;1.0</span>    (Overcast / Opaque)"
     )
 
-    print(json.dumps({"text": final_text, "tooltip": tooltip}))
+    if args.part == "weather":
+        weather_tip = (
+            f"<b>Current Weather</b>\n"
+            f" • Condition: {w_symbol or 'N/A'}\n"
+            f" • Temperature: {temp or 'N/A'}\n"
+            f" • <span color='#ff8c00'>Feels like: {feels_like or 'N/A'}</span>\n"
+            f" • Forecast: {max_temp or 'N/A'}\n"
+            f" • Wind: {wind or 'N/A'}"
+        )
+        print(json.dumps({"text": weather_str or "N/A", "tooltip": weather_tip}))
+    elif args.part == "astro":
+        print(json.dumps({"text": astro_str or "N/A", "tooltip": tooltip}))
+    else:
+        print(json.dumps({"text": final_text, "tooltip": tooltip}))
 except Exception:
     print(json.dumps({"text": "Sky Status Error", "tooltip": "Failed to query sky-status backend."}))

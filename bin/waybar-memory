@@ -19,10 +19,12 @@ top_procs=$(ps -eo comm,rss --no-headers | awk '
     for (n in sum) printf "%.6f\t%s\n", sum[n], n
   }' | sort -nr -k1,1 | head -n 6 | awk '{printf "%s: %.2f GiB\n", $2, $1}')
 
-tooltip=$(printf 'Used: %s GiB\nTop 6:\n%s' "$used_gib" "${top_procs%$'\n'}")
-
 python3 -c '
-import json, sys
-text, tip = sys.argv[1], sys.argv[2]
-print(json.dumps({"text": text, "tooltip": tip}))
-' "${free_gib} GiB" "$tooltip"
+import html, json, sys
+free_gib, used_gib, top_procs = sys.argv[1], sys.argv[2], sys.argv[3]
+used_text = html.escape(f"Used: {used_gib} GiB")
+used_line = f"<span color=\"#ff8800\">{used_text}</span>"
+procs_escaped = html.escape(top_procs.rstrip("\n"))
+tip = f"{used_line}\nTop 6:\n────────────────────\n{procs_escaped}"
+print(json.dumps({"text": f"{free_gib} G", "tooltip": tip}))
+' "$free_gib" "$used_gib" "$top_procs"

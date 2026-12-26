@@ -54,7 +54,7 @@ if [ -z "$pkg_temp" ]; then
 fi
 
 temp_label="${pkg_temp:-N/A}"
-lines=("Temp: ${temp_label}")
+lines=("<span color=\"#ff8800\">Temp: ${temp_label}</span>")
 total_pct=0
 count=0
 

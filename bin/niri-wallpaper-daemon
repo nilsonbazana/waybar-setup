@@ -91,11 +91,15 @@ def get_active_ws_idx() -> int:
 
 
 def resolve_wallpaper(ws_idx: int) -> str:
+    root = WALLPAPER_DIR.resolve()
     files = (
         sorted(
             str(p)
             for p in WALLPAPER_DIR.iterdir()
-            if p.is_file() and p.suffix.lower() in EXTS
+            if not p.is_symlink()
+            and p.is_file()
+            and p.resolve().parent == root
+            and p.suffix.lower() in EXTS
         )
         if WALLPAPER_DIR.exists()
         else []

@@ -7,17 +7,37 @@ if command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi --query-compute-apps=pid 
 fi
 
 amd_util=""
+amd_vcn=""
 amd_temp=""
+amd_power=""
+amd_sclk=""
+amd_mclk=""
 amd_vram_total_gib=""
 amd_vram_used_gib=""
+amd_gtt_total_gib=""
+amd_gtt_used_gib=""
 for d in /sys/class/drm/card*/device; do
   [ -r "$d/vendor" ] && [ "$(cat "$d/vendor" 2>/dev/null)" = "0x1002" ] || continue
   if [ -r "$d/gpu_busy_percent" ]; then
     amd_util=$(cat "$d/gpu_busy_percent" 2>/dev/null | tr -d ' ')
   fi
+  if [ -r "$d/vcn_busy_percent" ]; then
+    amd_vcn=$(cat "$d/vcn_busy_percent" 2>/dev/null | tr -d ' ')
+  fi
   hwmon=$(ls -d "$d"/hwmon/hwmon* 2>/dev/null | head -n1 || true)
-  if [ -n "$hwmon" ] && [ -r "$hwmon/temp1_input" ]; then
-    amd_temp=$(awk '{printf "%.0f", $1/1000}' "$hwmon/temp1_input" 2>/dev/null)
+  if [ -n "$hwmon" ]; then
+    if [ -r "$hwmon/temp1_input" ]; then
+      amd_temp=$(awk '{printf "%.0f", $1/1000}' "$hwmon/temp1_input" 2>/dev/null)
+    fi
+    if [ -r "$hwmon/power1_input" ]; then
+      amd_power=$(awk '{printf "%.1f", $1/1000000}' "$hwmon/power1_input" 2>/dev/null)
+    fi
+    if [ -r "$hwmon/freq1_input" ]; then
+      amd_sclk=$(awk '{printf "%.0f", $1/1000000}' "$hwmon/freq1_input" 2>/dev/null)
+    fi
+  fi
+  if [ -r "$d/pp_dpm_mclk" ]; then
+    amd_mclk=$(awk '/\*/ {sub(/[Mm][Hh]z/, "", $2); print $2; exit}' "$d/pp_dpm_mclk" 2>/dev/null)
   fi
   if [ -r "$d/mem_info_vram_total" ]; then
     amd_vram_total_gib=$(awk '{printf "%.2f", $1/1073741824}' "$d/mem_info_vram_total" 2>/dev/null)
@@ -25,18 +45,37 @@ for d in /sys/class/drm/card*/device; do
   if [ -r "$d/mem_info_vram_used" ]; then
     amd_vram_used_gib=$(awk '{printf "%.2f", $1/1073741824}' "$d/mem_info_vram_used" 2>/dev/null)
   fi
+  if [ -r "$d/mem_info_gtt_total" ]; then
+    amd_gtt_total_gib=$(awk '{printf "%.2f", $1/1073741824}' "$d/mem_info_gtt_total" 2>/dev/null)
+  fi
+  if [ -r "$d/mem_info_gtt_used" ]; then
+    amd_gtt_used_gib=$(awk '{printf "%.2f", $1/1073741824}' "$d/mem_info_gtt_used" 2>/dev/null)
+  fi
   break
 done
 
 if [ "$active" = "NV" ]; then
-  nv_csv=$(nvidia-smi --query-gpu=utilization.gpu,temperature.gpu,memory.used,memory.total --format=csv,noheader,nounits 2>/dev/null | head -n1)
-  nv_util=$(printf '%s' "$nv_csv" | awk -F',' '{gsub(/ /,"",$1); print $1}')
-  nv_temp=$(printf '%s' "$nv_csv" | awk -F',' '{gsub(/ /,"",$2); print $2}')
-  nv_vram_used_gib=$(printf '%s' "$nv_csv" | awk -F',' '{gsub(/ /,"",$3); printf "%.2f", $3/1024}')
-  nv_vram_total_gib=$(printf '%s' "$nv_csv" | awk -F',' '{gsub(/ /,"",$4); printf "%.2f", $4/1024}')
+  nv_csv=$(nvidia-smi --query-gpu=name,driver_version,utilization.gpu,utilization.memory,temperature.gpu,power.draw,clocks.gr,clocks.mem,memory.used,memory.total --format=csv,noheader,nounits 2>/dev/null | head -n1)
+  IFS=',' read -r nv_name nv_drv nv_util nv_mem_util nv_temp nv_power nv_grclk nv_mclk nv_used_mib nv_total_mib <<<"$nv_csv"
+  nv_name=$(printf '%s' "$nv_name" | sed 's/^ *//;s/ *$//')
+  nv_drv=$(printf '%s' "$nv_drv" | tr -d ' ')
+  nv_util=$(printf '%s' "$nv_util" | tr -d ' ')
+  nv_mem_util=$(printf '%s' "$nv_mem_util" | tr -d ' ')
+  nv_temp=$(printf '%s' "$nv_temp" | tr -d ' ')
+  nv_power=$(printf '%s' "$nv_power" | tr -d ' ')
+  nv_grclk=$(printf '%s' "$nv_grclk" | tr -d ' ')
+  nv_mclk=$(printf '%s' "$nv_mclk" | tr -d ' ')
+  nv_vram_used_gib=$(printf '%s' "$nv_used_mib" | awk '{printf "%.2f", $1/1024}')
+  nv_vram_total_gib=$(printf '%s' "$nv_total_mib" | awk '{printf "%.2f", $1/1024}')
 
-  tooltip=$(printf 'VRAM: %s GiB out of %s GiB\nTemp: %s°C' \
-    "${nv_vram_used_gib:-?}" "${nv_vram_total_gib:-?}" "${nv_temp:-?}")
+  tooltip=$(printf '%s\n────────────────────\nVRAM: %s / %s GiB\nUsage: %s%% (Mem Ctrl: %s%%)\nTemp: %s°C\nPower: %s W\nClocks: Core %s MHz | Mem %s MHz\nDriver: %s' \
+    "${nv_name:-NVIDIA GPU}" \
+    "${nv_vram_used_gib:-?}" "${nv_vram_total_gib:-?}" \
+    "${nv_util:-?}" "${nv_mem_util:-?}" \
+    "${nv_temp:-?}" \
+    "${nv_power:-?}" \
+    "${nv_grclk:-?}" "${nv_mclk:-?}" \
+    "${nv_drv:-?}")
 
   python3 -c '
 import json, sys
@@ -44,8 +83,13 @@ text, cls, tip = sys.argv[1], sys.argv[2], sys.argv[3]
 print(json.dumps({"text": text, "class": cls, "tooltip": tip}))
 ' "NV ${nv_util:-?}%" "nv" "$tooltip"
 else
-  tooltip=$(printf 'VRAM: %s GiB out of %s GiB\nTemp: %s°C' \
-    "${amd_vram_used_gib:-?}" "${amd_vram_total_gib:-?}" "${amd_temp:-?}")
+  tooltip=$(printf 'AMD Integrated GPU\n────────────────────\nVRAM: %s / %s GiB\nGTT:  %s / %s GiB\nUsage: %s%% (VCN: %s%%)\nTemp: %s°C\nPower: %s W\nClocks: Core %s MHz | Mem %s MHz' \
+    "${amd_vram_used_gib:-?}" "${amd_vram_total_gib:-?}" \
+    "${amd_gtt_used_gib:-?}" "${amd_gtt_total_gib:-?}" \
+    "${amd_util:-?}" "${amd_vcn:-?}" \
+    "${amd_temp:-?}" \
+    "${amd_power:-?}" \
+    "${amd_sclk:-?}" "${amd_mclk:-?}")
 
   python3 -c '
 import json, sys

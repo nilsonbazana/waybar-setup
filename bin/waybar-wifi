@@ -11,7 +11,7 @@ if command -v nmcli >/dev/null 2>&1; then
 fi
 
 if [ -z "$ssid" ]; then
-  printf '{"text":"󰤮","class":"disconnected","tooltip":"Wi-Fi disconnected"}\n'
+  printf '{"text":"󰤮 ×","class":"disconnected","tooltip":"Wi-Fi disconnected"}\n'
   exit 0
 fi
 
@@ -20,8 +20,25 @@ if [[ "$ssid" == *5G* ]]; then
   class="wifi-5g"
 fi
 
-label="${signal:+${signal}%}"
-[ -z "$label" ] && label="$ssid"
+if [ -z "$signal" ]; then
+  icon="󰤯"
+  label="$icon $ssid"
+elif [ "$signal" -ge 76 ]; then
+  icon="󰤨"
+  label="$icon ${signal}%"
+elif [ "$signal" -ge 51 ]; then
+  icon="󰤥"
+  label="$icon ${signal}%"
+elif [ "$signal" -ge 26 ]; then
+  icon="󰤢"
+  label="$icon ${signal}%"
+elif [ "$signal" -ge 1 ]; then
+  icon="󰤟"
+  label="$icon ${signal}%"
+else
+  icon="󰤯"
+  label="$icon ${signal}%"
+fi
 
 python3 -c '
 import json, sys

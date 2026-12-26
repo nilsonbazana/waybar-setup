@@ -57,6 +57,13 @@ window-rule {
 }
 
 window-rule {
+    match app-id="^fastfetch-popup$"
+    open-floating true
+    default-column-width { fixed 1032; }
+    default-window-height { fixed 749; }
+}
+
+window-rule {
     match app-id="org.kde.plasma.emojier"
     open-floating true
 }
@@ -68,6 +75,7 @@ window-rule {
 
 // Keybindings
 binds {
+    Ctrl+Alt+T { spawn "alacritty" "--working-directory" "/home/dec2026/projects" "-e" "bash" "-ic" "agy"; }
     Mod+M { spawn "pkill" "-SIGUSR1" "-x" "waybar"; }
     Ctrl+Alt+Up { spawn "bash" "-c" "$HOME/.local/bin/niri-osd-notify vol-up"; }
     Ctrl+Alt+Down { spawn "bash" "-c" "$HOME/.local/bin/niri-osd-notify vol-down"; }

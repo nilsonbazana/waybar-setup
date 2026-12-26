@@ -1,35 +1,40 @@
 {
   "layer": "top",
   "position": "top",
-  "height": 28,
+  "height": 32,
+  "margin-top": 2,
+  "margin-left": 8,
+  "margin-right": 8,
   "spacing": 0,
+  "fixed-center": false,
   "modules-left": [
-    "custom/sky-status",
-    "niri/workspaces",
-    "clock",
-    "custom/clock-pad"
+    "custom/fedora",
+    "custom/weather",
+    "custom/astronomy",
+    "niri/workspaces"
   ],
-  "modules-center": [],
+  "modules-center": [
+    "clock"
+  ],
   "modules-right": [
-    "custom/updates",
-    "custom/sep-updates",
-    "custom/ram",
-    "custom/cpu-status",
-    "custom/gpu",
-    "custom/sep1",
-    "custom/disk-root",
-    "custom/sep2",
-    "custom/disk-nvme1",
-    "custom/sep-dash",
-    "custom/disk-mxpersist",
-    "custom/disk-toshiba",
-    "custom/colorpicker",
-    "tray",
-    "custom/wifi",
-    "pulseaudio"
+    "group/sys-resources",
+    "group/right-utils"
   ],
-  "custom/sky-status": {
-    "exec": "$HOME/.local/bin/sky-status-bar",
+  "custom/fedora": {
+    "format": " ",
+    "tooltip": true,
+    "tooltip-format": "System Info (fastfetch)",
+    "on-click": "alacritty --title \"Fastfetch\" --class fastfetch-popup -e bash -c 'fastfetch; echo; read -n 1 -s -r -p \"Press any key to close...\"'"
+  },
+  "custom/weather": {
+    "exec": "$HOME/.local/bin/sky-status-bar --part weather",
+    "return-type": "json",
+    "interval": 300,
+    "format": "{}",
+    "tooltip": true
+  },
+  "custom/astronomy": {
+    "exec": "$HOME/.local/bin/sky-status-bar --part astro",
     "return-type": "json",
     "interval": 300,
     "format": "{}",
@@ -38,7 +43,7 @@
   },
   "clock": {
     "interval": 1,
-    "format": "<span color='#ffff00'>{:%a, %e %b %Y  %H:%M:%S}</span>",
+    "format": "{:%a, %e %b %Y  %I:%M:%S %p}",
     "tooltip-format": "<tt><small>{calendar}</small></tt>",
     "calendar": {
       "mode": "month",
@@ -63,17 +68,40 @@
     "on-click": "alacritty -e bash -c 'sudo dnf upgrade --refresh && flatpak update; pkill -RTMIN+8 waybar 2>/dev/null; echo; read -p \"Press Enter to close...\" dummy'",
     "tooltip": true
   },
-  "custom/sep-updates": {
-    "exec": "$HOME/.local/bin/waybar-updates",
-    "return-type": "json",
-    "format": "{alt}",
-    "format-alt": "",
-    "interval": 1800,
-    "signal": 8
+  "group/sys-resources": {
+    "orientation": "horizontal",
+    "modules": [
+      "custom/updates",
+      "custom/ram",
+      "custom/cpu-status",
+      "custom/gpu",
+      "custom/sep1",
+      "custom/disk-root",
+      "custom/sep2",
+      "custom/disk-nvme1",
+      "custom/sep-dash",
+      "custom/disk-mxpersist",
+      "custom/disk-toshiba"
+    ]
+  },
+  "group/right-utils": {
+    "orientation": "horizontal",
+    "modules": [
+      "custom/colorpicker",
+      "custom/text-editor",
+      "tray",
+      "custom/wifi",
+      "pulseaudio"
+    ]
   },
   "custom/ram": {
     "exec": "$HOME/.local/bin/waybar-memory",
     "interval": 5,
+    "return-type": "json"
+  },
+  "custom/cpu-status": {
+    "exec": "$HOME/.local/bin/waybar-cpu-status",
+    "interval": 3,
     "return-type": "json"
   },
   "cpu": {
@@ -127,34 +155,31 @@
   },
   "network": {
     "interval": 5,
-    "format-wifi": "\ud83d\udcf6 {signalStrength}% ",
+    "format-wifi": "\uf1eb {signalStrength}% ",
     "format-ethernet": "LAN",
     "format-disconnected": "Offline",
     "tooltip-format-wifi": "{essid}\nSignal: {signalStrength}%\nIP: {ipaddr}"
   },
   "pulseaudio": {
-    "format": "\ud83d\udd0a {volume}% ",
-    "format-muted": "\ud83d\udd07 muted ",
+    "format": "\uf028 {volume}%",
+    "format-muted": "\uf6a9 muted",
     "tooltip": true
   },
   "tray": {
     "icon-size": 14,
-    "spacing": 5
+    "spacing": 6
   },
   "custom/colorpicker": {
-    "format": " \ud83c\udfa8 ",
+    "format": "\uf1fb",
     "tooltip": true,
     "tooltip-format": "Pick color under cursor",
     "on-click": "$HOME/.local/bin/waybar-colorpicker"
   },
-  "custom/clock-pad": {
-    "format": "   ",
-    "tooltip": false
-  },
-  "custom/cpu-status": {
-    "exec": "$HOME/.local/bin/waybar-cpu-status",
-    "interval": 3,
-    "return-type": "json"
+  "custom/text-editor": {
+    "format": "\uf044",
+    "tooltip": true,
+    "tooltip-format": "GNOME Text Editor",
+    "on-click": "gnome-text-editor >/dev/null 2>&1 &"
   },
   "custom/wifi": {
     "exec": "$HOME/.local/bin/waybar-wifi",

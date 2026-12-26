@@ -1,6 +1,66 @@
 #!/usr/bin/env bash
-# Description: Monitors disk usage statistics for Waybar.
+# Description: Monitors disk usage statistics and top 6 largest folders for Waybar.
 target="$1"
+mode="$2"
+
+CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/waybar-disks"
+CACHE_MAX_AGE=1800  # 30 minutes
+
+compute_top_folders() {
+    local path="$1"
+    local cache_file="$2"
+    local lock_file="${cache_file}.lock"
+    local tmp_file="${cache_file}.tmp.$$"
+
+    mkdir -p "$CACHE_DIR"
+    exec 9>"$lock_file"
+    flock -n 9 || return 0
+
+    python3 - "$path" > "$tmp_file" <<'PY'
+import html, os, subprocess, sys
+
+root = os.path.normpath(sys.argv[1])
+GIB = 1024 ** 3
+
+try:
+    res = subprocess.run(
+        ["du", "-x", "-d", "1", "-B1", root],
+        capture_output=True, text=True, timeout=180
+    )
+    entries = []
+    for line in res.stdout.splitlines():
+        parts = line.split("\t", 1)
+        if len(parts) != 2:
+            continue
+        size_str, entry_path = parts
+        if os.path.normpath(entry_path) == root:
+            continue
+        try:
+            size_b = int(size_str)
+        except ValueError:
+            continue
+        entries.append((size_b, os.path.basename(entry_path) or entry_path))
+
+    entries.sort(key=lambda x: x[0], reverse=True)
+    top = entries[:6]
+    if top:
+        name_w = min(max(len(name) for _, name in top), 28)
+        lines = []
+        for size_b, name in top:
+            display = name if len(name) <= 28 else name[:25] + "..."
+            gib = size_b / GIB
+            lines.append(f" • {html.escape(display):<{name_w}}  {gib:6.1f} GiB")
+        print("\n".join(lines))
+except Exception:
+    pass
+PY
+
+    if [ -s "$tmp_file" ]; then
+        mv -f "$tmp_file" "$cache_file"
+    else
+        rm -f "$tmp_file"
+    fi
+}
 
 get_disk_json() {
     local path="$1"
@@ -14,10 +74,49 @@ get_disk_json() {
         return
     fi
 
-    local text="<span color='${color}'>${prefix}${free}</span>${suffix}"
-    local tooltip="${used} / ${total} on ${path} (${pct}%)"
+    mkdir -p "$CACHE_DIR"
+    local cache_file="${CACHE_DIR}/${target}.txt"
 
-    printf '{"text": "%s", "tooltip": "%s"}\n' "$text" "$tooltip"
+    if [ "$mode" = "--refresh" ]; then
+        compute_top_folders "$path" "$cache_file"
+    else
+        local needs_refresh=0
+        if [ ! -f "$cache_file" ]; then
+            needs_refresh=1
+        else
+            local now mtime
+            now=$(date +%s)
+            mtime=$(stat -c %Y "$cache_file" 2>/dev/null || echo 0)
+            if [ $((now - mtime)) -ge "$CACHE_MAX_AGE" ]; then
+                needs_refresh=1
+            fi
+        fi
+        if [ "$needs_refresh" -eq 1 ]; then
+            (compute_top_folders "$path" "$cache_file") </dev/null >/dev/null 2>&1 &
+        fi
+    fi
+
+    local text="<span color='${color}'>${prefix}${free}</span>${suffix}"
+    local header="${used} / ${total} on ${path} (${pct}%)"
+
+    python3 - "$text" "$header" "$cache_file" <<'PY'
+import json, os, sys
+
+text, header, cache_file = sys.argv[1], sys.argv[2], sys.argv[3]
+tooltip = f"<b>{header}</b>"
+if os.path.isfile(cache_file):
+    try:
+        with open(cache_file, "r", encoding="utf-8") as f:
+            body = f.read().rstrip("\n")
+        if body:
+            tooltip += f"\n\n<b>Top 6 Folders:</b>\n<tt>{body}</tt>"
+    except Exception:
+        pass
+else:
+    tooltip += "\n\n<i>Scanning top folders...</i>"
+
+print(json.dumps({"text": text, "tooltip": tooltip}))
+PY
 }
 
 case "$target" in

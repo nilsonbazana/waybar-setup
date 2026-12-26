@@ -271,7 +271,8 @@ def open_meteo_url():
         "hourly": (
             "temperature_2m,relative_humidity_2m,cloud_cover,"
             "cloud_cover_low,cloud_cover_mid,cloud_cover_high,"
-            "wind_speed_10m,wind_direction_10m"
+            "wind_speed_10m,wind_direction_10m,"
+            "precipitation_probability,precipitation"
         ),
         "timezone": TZ_NAME,
         "forecast_days": "3",
@@ -382,13 +383,16 @@ def parse_open_meteo_hours(weather):
     n = len(h["time"])
     wind_speeds = h.get("wind_speed_10m") or [None] * n
     wind_dirs = h.get("wind_direction_10m") or [None] * n
-    for values in zip(*(h[k] for k in keys), wind_speeds, wind_dirs):
-        t, temp, rh, total, low, mid, high, w_speed, w_dir = values
+    rain_probs = h.get("precipitation_probability") or [None] * n
+    rain_amounts = h.get("precipitation") or [None] * n
+    for values in zip(*(h[k] for k in keys), wind_speeds, wind_dirs, rain_probs, rain_amounts):
+        t, temp, rh, total, low, mid, high, w_speed, w_dir, r_prob, r_amt = values
         dt = datetime.fromisoformat(t)
         dt = dt.replace(tzinfo=TZ) if dt.tzinfo is None else dt.astimezone(TZ)
         rows.append({"dt": dt, "temperature": temp, "humidity": rh,
                      "total": total, "low": low, "mid": mid, "high": high,
-                     "wind_speed": w_speed, "wind_dir": w_dir})
+                     "wind_speed": w_speed, "wind_dir": w_dir,
+                     "rain_prob": r_prob, "rain_amount": r_amt})
     return rows
 
 
@@ -514,6 +518,14 @@ def build_status(force=False):
 
     timeline = [{"time": r["dt"].strftime("%H:%M"), "cloud": r["total"],
                  "quality": quality_inverse_percent(r["total"])} for r in night_rows[:8]]
+    rain_hours = [
+        {
+            "time": r["dt"].strftime("%H:%M"),
+            "prob": round(r["rain_prob"]) if r.get("rain_prob") is not None else None,
+            "amount": round(float(r["rain_amount"]), 1) if r.get("rain_amount") is not None else None,
+        }
+        for r in rows if r["dt"] >= now
+    ][:12]
     wind_hours = [
         {
             "time": r["dt"].strftime("%H:%M"),
@@ -540,7 +552,7 @@ def build_status(force=False):
                      "dusk": dusk.strftime("%H:%M") if dusk else None,
                      "dawn": dawn.strftime("%H:%M") if dawn else None},
         "forecast": {"best_window": best_public, "evening_cloud": enrich_cloud(evening_cloud),
-                     "hours": timeline, "wind_hours": wind_hours},
+                     "hours": timeline, "rain_hours": rain_hours, "wind_hours": wind_hours},
         "astro": astro,
         "moon": moon_data(now),
         "weather": {

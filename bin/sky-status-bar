@@ -246,6 +246,24 @@ try:
             f" • Forecast: {max_temp_esc or 'N/A'}\n"
             f" • Wind: {wind_tip_fmt}"
         )
+        rain_hours = (d.get("forecast") or {}).get("rain_hours") or []
+        valid_rh = [h for h in rain_hours if h.get("prob") is not None or h.get("amount") is not None]
+        if valid_rh:
+            r_lines = []
+            for h in valid_rh[:12]:
+                prob = h.get("prob")
+                amt = h.get("amount")
+                prob_str = f"{prob:>3}%" if prob is not None else "  —%"
+                amt_str = f"{amt:4.1f} mm" if amt is not None else "   — mm"
+                entry = f"{prob_str}  {amt_str}"
+                if (prob is not None and prob >= 50) or (amt is not None and amt >= 1.0):
+                    entry_fmt = f"<span foreground='#38bdf8'>{entry}</span>"
+                elif (prob is not None and prob >= 20) or (amt is not None and amt > 0):
+                    entry_fmt = f"<span foreground='#7dcfff'>{entry}</span>"
+                else:
+                    entry_fmt = entry
+                r_lines.append(f" • {html.escape(h['time'])}  {entry_fmt}")
+            weather_tip += "\n\n<b>Rain Forecast (next 12h):</b>\n<tt>" + "\n".join(r_lines) + "</tt>"
         wind_hours = (d.get("forecast") or {}).get("wind_hours") or []
         valid_wh = [h for h in wind_hours if h.get("speed") is not None and h.get("direction") is not None]
         if valid_wh:

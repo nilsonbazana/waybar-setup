@@ -29,6 +29,7 @@
   "custom/weather": {
     "exec": "$HOME/.local/bin/sky-status-bar --part weather",
     "return-type": "json",
+    "markup": "pango",
     "interval": 300,
     "format": "{}",
     "tooltip": true
@@ -36,6 +37,7 @@
   "custom/astronomy": {
     "exec": "$HOME/.local/bin/sky-status-bar --part astro",
     "return-type": "json",
+    "markup": "pango",
     "interval": 300,
     "format": "{}",
     "tooltip": true,

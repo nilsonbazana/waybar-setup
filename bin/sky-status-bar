@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Description: Formats sky and weather conditions specifically for the status bar.
-import json, subprocess, os, argparse, re
+import json, subprocess, os, argparse, re, html
 
 parser = argparse.ArgumentParser(description="Format sky and weather conditions for Waybar.")
 parser.add_argument("--part", choices=("all", "weather", "astro"), default="all",
@@ -52,9 +52,32 @@ try:
     t_val = w.get("temperature", {}).get("value")
     t_unit = w.get("temperature", {}).get("unit", "")
     temp = f"{t_val}{t_unit}" if t_val is not None else ""
+    def is_north_wind(wind_str):
+        if not wind_str:
+            return False
+        s = wind_str.strip()
+        # wttr.in arrows point where wind blows TO:
+        # FROM N = ↓ (\u2193), FROM NE = ↙ (\u2199), FROM NW = ↘ (\u2198)
+        if any(arrow in s for arrow in ("\u2193", "\u2199", "\u2198")):
+            return True
+        if re.search(r"\b(N|NW|NE|NNW|NNE)\b", s, flags=re.IGNORECASE):
+            return True
+        m_deg = re.search(r"(\d+(?:\.\d+)?)\s*°", s)
+        if m_deg:
+            deg = float(m_deg.group(1)) % 360
+            return deg >= 303.75 or deg <= 56.25
+        return False
+
     wind_bar = re.sub(r"\s*km/h$", "", wind, flags=re.IGNORECASE).strip()
     wind_bar = re.sub(r"^([^\d\s]+)\s*(\d)", r"\1 \2", wind_bar)
-    weather_parts = [p for p in [w_symbol, temp, max_temp, wind_bar] if p]
+    wind_is_north = is_north_wind(wind_bar or wind)
+    wind_bar_fmt = (
+        f"<span foreground='#39ff14'>{html.escape(wind_bar)}</span>"
+        if (wind_bar and wind_is_north)
+        else html.escape(wind_bar)
+    )
+    max_temp_esc = html.escape(max_temp) if max_temp else ""
+    weather_parts = [p for p in [html.escape(w_symbol), html.escape(temp), max_temp_esc, wind_bar_fmt] if p]
     weather_str = " ".join(weather_parts)
 
     # 3. Optimal Window
@@ -71,7 +94,19 @@ try:
         cloud_source = "Evening"
         cloud_data = cloud_obj.get("total", {})
     cloud_val = cloud_data.get("value") if isinstance(cloud_data, dict) else None
-    cloud_str = f"\u2601\ufe0e {cloud_val}%" if cloud_val is not None else ""
+    if cloud_val is not None:
+        try:
+            cv = float(cloud_val)
+        except (TypeError, ValueError):
+            cv = None
+        if cv is not None and cv == 0:
+            cloud_str = f"<span foreground='#39ff14'>\u2601\ufe0e {cloud_val}%</span>"
+        elif cv is not None and 1 <= cv <= 10:
+            cloud_str = f"<span foreground='#ffa500'>\u2601\ufe0e {cloud_val}%</span>"
+        else:
+            cloud_str = f"\u2601\ufe0e {cloud_val}%"
+    else:
+        cloud_str = ""
 
     # 5. Seeing & Transparency with Color Grading (Green -> Yellow -> Red)
     astro = d.get("astro", {}) or {}
@@ -182,13 +217,18 @@ try:
     )
 
     if args.part == "weather":
+        wind_tip_fmt = (
+            f"<span foreground='#39ff14'>{html.escape(wind)}</span>"
+            if (wind and wind_is_north)
+            else html.escape(wind or "N/A")
+        )
         weather_tip = (
             f"<b>Current Weather</b>\n"
-            f" • Condition: {w_symbol or 'N/A'}\n"
-            f" • Temperature: {temp or 'N/A'}\n"
-            f" • <span color='#ff8c00'>Feels like: {feels_like or 'N/A'}</span>\n"
-            f" • Forecast: {max_temp or 'N/A'}\n"
-            f" • Wind: {wind or 'N/A'}"
+            f" • Condition: {html.escape(w_symbol or 'N/A')}\n"
+            f" • Temperature: {html.escape(temp or 'N/A')}\n"
+            f" • <span color='#ff8c00'>Feels like: {html.escape(feels_like or 'N/A')}</span>\n"
+            f" • Forecast: {max_temp_esc or 'N/A'}\n"
+            f" • Wind: {wind_tip_fmt}"
         )
         print(json.dumps({"text": weather_str or "N/A", "tooltip": weather_tip}))
     elif args.part == "astro":

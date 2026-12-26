@@ -217,6 +217,22 @@ try:
     )
 
     if args.part == "weather":
+        wind_dirs = [
+            ("N", "\u2193"),
+            ("NE", "\u2199"),
+            ("E", "\u2190"),
+            ("SE", "\u2196"),
+            ("S", "\u2191"),
+            ("SW", "\u2197"),
+            ("W", "\u2192"),
+            ("NW", "\u2198"),
+        ]
+
+        def wind_dir_info(deg):
+            idx = int(((deg % 360) + 22.5) // 45) % 8
+            card, arrow = wind_dirs[idx]
+            return card, arrow, card in ("N", "NW", "NE")
+
         wind_tip_fmt = (
             f"<span foreground='#39ff14'>{html.escape(wind)}</span>"
             if (wind and wind_is_north)
@@ -230,6 +246,16 @@ try:
             f" • Forecast: {max_temp_esc or 'N/A'}\n"
             f" • Wind: {wind_tip_fmt}"
         )
+        wind_hours = (d.get("forecast") or {}).get("wind_hours") or []
+        valid_wh = [h for h in wind_hours if h.get("speed") is not None and h.get("direction") is not None]
+        if valid_wh:
+            lines = []
+            for h in valid_wh[:12]:
+                card, arrow, is_n = wind_dir_info(h["direction"])
+                entry = f"{arrow} {card:<2} {h['speed']:>2} km/h"
+                entry_fmt = f"<span foreground='#39ff14'>{entry}</span>" if is_n else entry
+                lines.append(f" • {html.escape(h['time'])}  {entry_fmt}")
+            weather_tip += "\n\n<b>Wind Forecast (next 12h):</b>\n<tt>" + "\n".join(lines) + "</tt>"
         print(json.dumps({"text": weather_str or "N/A", "tooltip": weather_tip}))
     elif args.part == "astro":
         print(json.dumps({"text": astro_str or "N/A", "tooltip": tooltip}))

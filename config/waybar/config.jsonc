@@ -125,7 +125,8 @@
     "exec": "$HOME/.local/bin/waybar-disks root",
     "interval": 30,
     "return-type": "json",
-    "format": "{}"
+    "format": "{}",
+    "on-click": "$HOME/.local/bin/waybar-disks --refresh root"
   },
   "custom/sep2": {
     "format": "| ",
@@ -136,7 +137,8 @@
     "exec": "$HOME/.local/bin/waybar-disks nvme1",
     "interval": 30,
     "return-type": "json",
-    "format": "{}"
+    "format": "{}",
+    "on-click": "$HOME/.local/bin/waybar-disks --refresh nvme1"
   },
   "custom/sep-dash": {
     "format": "<span color='#7dcfff'>\u2014</span>",
@@ -147,13 +149,15 @@
     "exec": "$HOME/.local/bin/waybar-disks mxpersist",
     "interval": 30,
     "return-type": "json",
-    "format": "{}"
+    "format": "{}",
+    "on-click": "$HOME/.local/bin/waybar-disks --refresh mxpersist"
   },
   "custom/disk-toshiba": {
     "exec": "$HOME/.local/bin/waybar-disks toshiba",
     "interval": 10,
     "return-type": "json",
-    "format": "{}"
+    "format": "{}",
+    "on-click": "$HOME/.local/bin/waybar-disks --refresh toshiba"
   },
   "network": {
     "interval": 5,

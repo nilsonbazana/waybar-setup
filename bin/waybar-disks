@@ -1,10 +1,32 @@
 #!/usr/bin/env bash
 # Description: Monitors disk usage statistics and top 6 largest folders for Waybar.
-target="$1"
-mode="$2"
-
 CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/waybar-disks"
-CACHE_MAX_AGE=1800  # 30 minutes
+CACHE_MAX_AGE=43200  # 12 hours
+
+target_path() {
+    case "$1" in
+        root)      echo "/" ;;
+        home)      echo "/home" ;;
+        nvme1)     echo "/mnt/nvme_p1" ;;
+        mxpersist) echo "/mnt/MX-Persist" ;;
+        toshiba)   echo "/run/media/dec2026/2TB_Toshiba1" ;;
+        *)         echo "" ;;
+    esac
+}
+
+is_mounted() {
+    local path="$1"
+    [ -n "$path" ] && mountpoint -q "$path" 2>/dev/null
+}
+
+is_cache_stale() {
+    local cache_file="$1"
+    [ ! -f "$cache_file" ] && return 0
+    local now mtime
+    now=$(date +%s)
+    mtime=$(stat -c %Y "$cache_file" 2>/dev/null || echo 0)
+    [ $((now - mtime)) -ge "$CACHE_MAX_AGE" ]
+}
 
 compute_top_folders() {
     local path="$1"
@@ -12,16 +34,15 @@ compute_top_folders() {
     local lock_file="${cache_file}.lock"
     local tmp_file="${cache_file}.tmp.$$"
 
+    is_mounted "$path" || return 0
     mkdir -p "$CACHE_DIR"
     exec 9>"$lock_file"
     flock -n 9 || return 0
 
     python3 - "$path" > "$tmp_file" <<'PY'
-import html, os, subprocess, sys
+import json, os, subprocess, sys
 
 root = os.path.normpath(sys.argv[1])
-GIB = 1024 ** 3
-
 try:
     res = subprocess.run(
         ["du", "-x", "-d", "1", "-B1", root],
@@ -39,18 +60,10 @@ try:
             size_b = int(size_str)
         except ValueError:
             continue
-        entries.append((size_b, os.path.basename(entry_path) or entry_path))
+        entries.append([size_b, os.path.basename(entry_path) or entry_path])
 
     entries.sort(key=lambda x: x[0], reverse=True)
-    top = entries[:6]
-    if top:
-        name_w = min(max(len(name) for _, name in top), 28)
-        lines = []
-        for size_b, name in top:
-            display = name if len(name) <= 28 else name[:25] + "..."
-            gib = size_b / GIB
-            lines.append(f" • {html.escape(display):<{name_w}}  {gib:6.1f} GiB")
-        print("\n".join(lines))
+    print(json.dumps(entries[:6]))
 except Exception:
     pass
 PY
@@ -62,59 +75,145 @@ PY
     fi
 }
 
+compute_home_size() {
+    local cache_file="$1"
+    local lock_file="${cache_file}.lock"
+    local tmp_file="${cache_file}.tmp.$$"
+
+    is_mounted "/home" || return 0
+    mkdir -p "$CACHE_DIR"
+    exec 9>"$lock_file"
+    flock -n 9 || return 0
+
+    python3 - > "$tmp_file" <<'PY'
+import json, subprocess
+
+try:
+    res = subprocess.run(
+        ["du", "-x", "-s", "-B1", "/home"],
+        capture_output=True, text=True, timeout=180
+    )
+    line = res.stdout.splitlines()[0] if res.stdout.splitlines() else ""
+    parts = line.split("\t", 1)
+    if parts:
+        print(json.dumps({"size": int(parts[0]), "name": "home"}))
+except Exception:
+    pass
+PY
+
+    if [ -s "$tmp_file" ]; then
+        mv -f "$tmp_file" "$cache_file"
+    else
+        rm -f "$tmp_file"
+    fi
+}
+
+trigger_bg_refresh() {
+    local name="$1"
+    local path
+    path=$(target_path "$name")
+    is_mounted "$path" || return 0
+    if [ "$name" = "home" ]; then
+        (compute_home_size "${CACHE_DIR}/home.json") </dev/null >/dev/null 2>&1 &
+    else
+        (compute_top_folders "$path" "${CACHE_DIR}/${name}.json") </dev/null >/dev/null 2>&1 &
+    fi
+}
+
+# Handle --refresh <target>
+if [ "$1" = "--refresh" ]; then
+    target="$2"
+    path=$(target_path "$target")
+    if [ -z "$path" ]; then
+        echo "Usage: waybar-disks --refresh <root|nvme1|mxpersist|toshiba|home>" >&2
+        exit 1
+    fi
+    if ! is_mounted "$path"; then
+        exit 0
+    fi
+    mkdir -p "$CACHE_DIR"
+    rm -f "${CACHE_DIR}/${target}.json"
+    trigger_bg_refresh "$target"
+    if [ "$target" = "root" ] && is_mounted "/home"; then
+        rm -f "${CACHE_DIR}/home.json"
+        trigger_bg_refresh "home"
+    fi
+    exit 0
+fi
+
+target="$1"
+
 get_disk_json() {
     local path="$1"
     local color="$2"
     local prefix="$3"
     local suffix="$4"
 
+    is_mounted "$path" || return 0
+
     read -r total used free pct <<< "$(df -h -BG --output=size,used,avail,pcent "$path" 2>/dev/null | awk 'NR==2 {gsub(/%/, "", $4); print $1, $2, $3, $4}')"
 
     if [ -z "$free" ]; then
-        return
+        return 0
     fi
 
     mkdir -p "$CACHE_DIR"
-    local cache_file="${CACHE_DIR}/${target}.txt"
+    local cache_file="${CACHE_DIR}/${target}.json"
+    local home_cache="${CACHE_DIR}/home.json"
 
-    if [ "$mode" = "--refresh" ]; then
-        compute_top_folders "$path" "$cache_file"
-    else
-        local needs_refresh=0
-        if [ ! -f "$cache_file" ]; then
-            needs_refresh=1
-        else
-            local now mtime
-            now=$(date +%s)
-            mtime=$(stat -c %Y "$cache_file" 2>/dev/null || echo 0)
-            if [ $((now - mtime)) -ge "$CACHE_MAX_AGE" ]; then
-                needs_refresh=1
-            fi
-        fi
-        if [ "$needs_refresh" -eq 1 ]; then
-            (compute_top_folders "$path" "$cache_file") </dev/null >/dev/null 2>&1 &
-        fi
+    if is_cache_stale "$cache_file"; then
+        trigger_bg_refresh "$target"
+    fi
+    if [ "$target" = "root" ] && is_mounted "/home" && is_cache_stale "$home_cache"; then
+        trigger_bg_refresh "home"
     fi
 
     local text="<span color='${color}'>${prefix}${free}</span>${suffix}"
     local header="${used} / ${total} on ${path} (${pct}%)"
 
-    python3 - "$text" "$header" "$cache_file" <<'PY'
-import json, os, sys
+    python3 - "$text" "$header" "$cache_file" "$target" "$home_cache" <<'PY'
+import html, json, os, sys
 
-text, header, cache_file = sys.argv[1], sys.argv[2], sys.argv[3]
-tooltip = f"<b>{header}</b>"
+text, header, cache_file, target, home_cache = sys.argv[1:6]
+GIB = 1024 ** 3
+
+entries = []
 if os.path.isfile(cache_file):
     try:
         with open(cache_file, "r", encoding="utf-8") as f:
-            body = f.read().rstrip("\n")
-        if body:
-            tooltip += f"\n\n<b>Top 6 Folders:</b>\n<tt>{body}</tt>"
+            data = json.load(f)
+        if isinstance(data, list):
+            entries.extend((int(item[0]), str(item[1])) for item in data if len(item) == 2)
     except Exception:
         pass
+
+if target == "root" and os.path.isfile(home_cache):
+    try:
+        with open(home_cache, "r", encoding="utf-8") as f:
+            hdata = json.load(f)
+        if isinstance(hdata, dict) and "size" in hdata:
+            # Avoid duplicating 'home' if it ever appeared in root cache
+            entries = [e for e in entries if e[1] != "home"]
+            entries.append((int(hdata["size"]), "home"))
+    except Exception:
+        pass
+
+entries.sort(key=lambda x: x[0], reverse=True)
+top = entries[:6]
+
+tooltip = f"<b>{html.escape(header)}</b>"
+if top:
+    disp_names = [n if len(n) <= 28 else n[:25] + "..." for _, n in top]
+    name_w = max(len(d) for d in disp_names)
+    lines = []
+    for (size_b, _), display in zip(top, disp_names):
+        gib = size_b / GIB
+        lines.append(f" • {html.escape(display):<{name_w}}  {gib:6.1f} GiB")
+    tooltip += "\n\n<b>Top 6 Folders:</b>\n<tt>" + "\n".join(lines) + "</tt>"
 else:
     tooltip += "\n\n<i>Scanning top folders...</i>"
 
+tooltip += "\n\n<i>Click to refresh folder scan (12h cache)</i>"
 print(json.dumps({"text": text, "tooltip": tooltip}))
 PY
 }
@@ -130,7 +229,7 @@ case "$target" in
         get_disk_json "/mnt/MX-Persist" "#7dcfff" "" " "
         ;;
     toshiba)
-        if mountpoint -q /run/media/dec2026/2TB_Toshiba1; then
+        if is_mounted /run/media/dec2026/2TB_Toshiba1; then
             get_disk_json "/run/media/dec2026/2TB_Toshiba1" "#9ece6a" "| " " "
         fi
         ;;

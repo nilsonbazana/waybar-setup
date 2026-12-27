@@ -28,6 +28,8 @@ cp ~/.local/bin/waybar-colorpicker "$REPO_DIR/bin/" 2>/dev/null || true
 cp ~/.local/bin/waybar-gpu "$REPO_DIR/bin/" 2>/dev/null || true
 cp ~/.local/bin/waybar-memory "$REPO_DIR/bin/" 2>/dev/null || true
 cp ~/.local/bin/waybar-wifi "$REPO_DIR/bin/" 2>/dev/null || true
+cp ~/.local/bin/waybar-fx "$REPO_DIR/bin/" 2>/dev/null || true
+cp ~/.local/bin/waybar-fx-calc "$REPO_DIR/bin/" 2>/dev/null || true
 cp ~/.local/bin/sky-status "$REPO_DIR/bin/" 2>/dev/null || true
 cp ~/.local/bin/sky-status-bar "$REPO_DIR/bin/" 2>/dev/null || true
 

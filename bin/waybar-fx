@@ -1,0 +1,263 @@
+#!/usr/bin/env python3
+# Description: Fetches and formats USD/BRL and GBP/BRL exchange rates for Waybar.
+import argparse
+import fcntl
+import html
+import json
+import os
+import sys
+import tempfile
+import time
+import urllib.request
+from datetime import datetime
+from pathlib import Path
+
+CACHE_DIR = Path(os.environ.get("XDG_CACHE_HOME", str(Path.home() / ".cache"))) / "waybar-fx"
+CACHE_FILE = CACHE_DIR / "rates.json"
+LOCK_FILE = CACHE_DIR / "fetch.lock"
+CACHE_TTL = 900  # 15 minutes
+HTTP_TIMEOUT = 6
+USER_AGENT = "waybar-fx/1.0 (Fedora Niri Waybar)"
+
+PAIRS = {
+    "USD": {
+        "flag": "\U0001f1fa\U0001f1f8",
+        "name": "USD/BRL — US Dollar",
+        "awesome_key": "USDBRL",
+    },
+    "GBP": {
+        "flag": "\U0001f1ec\U0001f1e7",
+        "name": "GBP/BRL — British Pound",
+        "awesome_key": "GBPBRL",
+    },
+}
+
+
+def atomic_write_json(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=path.name + ".", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, ensure_ascii=False, indent=2)
+            fh.write("\n")
+        os.replace(tmp_name, path)
+    finally:
+        try:
+            os.unlink(tmp_name)
+        except FileNotFoundError:
+            pass
+
+
+def read_cache():
+    try:
+        age = time.time() - CACHE_FILE.stat().st_mtime
+        with CACHE_FILE.open("r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        if isinstance(data, dict) and isinstance(data.get("rates"), dict):
+            return data, age
+    except (FileNotFoundError, json.JSONDecodeError, OSError):
+        pass
+    return None, float("inf")
+
+
+def http_get_json(url: str) -> dict:
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as resp:
+        return json.load(resp)
+
+
+def fetch_awesomeapi() -> dict:
+    raw = http_get_json("https://economia.awesomeapi.com.br/json/last/USD-BRL,GBP-BRL")
+    rates = {}
+    for code, meta in PAIRS.items():
+        entry = raw.get(meta["awesome_key"])
+        if not isinstance(entry, dict) or entry.get("bid") is None:
+            raise ValueError(f"Missing {meta['awesome_key']} in AwesomeAPI response")
+        bid = float(entry["bid"])
+        if bid <= 0:
+            raise ValueError(f"Invalid bid for {code}: {bid}")
+        rates[code] = {
+            "bid": bid,
+            "ask": float(entry["ask"]) if entry.get("ask") else None,
+            "high": float(entry["high"]) if entry.get("high") else None,
+            "low": float(entry["low"]) if entry.get("low") else None,
+            "pct_change": float(entry["pctChange"]) if entry.get("pctChange") is not None else None,
+            "quote_time": entry.get("create_date") or "",
+        }
+    return {
+        "source": "AwesomeAPI",
+        "fetched_at": int(time.time()),
+        "rates": rates,
+    }
+
+
+def fetch_frankfurter() -> dict:
+    raw = http_get_json("https://api.frankfurter.dev/v1/latest?base=BRL&symbols=USD,GBP")
+    r = raw.get("rates") or {}
+    rates = {}
+    for code in PAIRS:
+        val = float(r[code])
+        if val <= 0:
+            raise ValueError(f"Invalid Frankfurter rate for {code}")
+        rates[code] = {
+            "bid": 1.0 / val,
+            "ask": None,
+            "high": None,
+            "low": None,
+            "pct_change": None,
+            "quote_time": raw.get("date") or "",
+        }
+    return {
+        "source": "Frankfurter (ECB fallback)",
+        "fetched_at": int(time.time()),
+        "rates": rates,
+    }
+
+
+def fetch_open_er_api() -> dict:
+    raw = http_get_json("https://open.er-api.com/v6/latest/BRL")
+    if raw.get("result") != "success":
+        raise ValueError("open.er-api.com returned non-success")
+    r = raw.get("rates") or {}
+    rates = {}
+    for code in PAIRS:
+        val = float(r[code])
+        if val <= 0:
+            raise ValueError(f"Invalid open.er-api rate for {code}")
+        rates[code] = {
+            "bid": 1.0 / val,
+            "ask": None,
+            "high": None,
+            "low": None,
+            "pct_change": None,
+            "quote_time": raw.get("time_last_update_utc") or "",
+        }
+    return {
+        "source": "open.er-api.com (fallback)",
+        "fetched_at": int(time.time()),
+        "rates": rates,
+    }
+
+
+def get_rates(force: bool = False):
+    cached, age = read_cache()
+    if cached is not None and age <= CACHE_TTL and not force:
+        return cached, False
+
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    with LOCK_FILE.open("w", encoding="utf-8") as lock_fh:
+        fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
+        # Re-check cache after acquiring lock in case sibling module just updated it
+        cached, age = read_cache()
+        if cached is not None and age <= CACHE_TTL and not force:
+            return cached, False
+
+        for fetcher in (fetch_awesomeapi, fetch_frankfurter, fetch_open_er_api):
+            try:
+                fresh = fetcher()
+                atomic_write_json(CACHE_FILE, fresh)
+                return fresh, False
+            except Exception:
+                continue
+
+        if cached is not None:
+            return cached, True
+        return None, True
+
+
+def fmt_calc_rate(bid: float) -> str:
+    s = f"{bid:.4f}".rstrip("0")
+    if s.endswith("."):
+        s += "00"
+    elif len(s.split(".")[1]) == 1:
+        s += "0"
+    return s
+
+
+def build_waybar_payload(pair: str, data: dict | None, stale: bool) -> dict:
+    meta = PAIRS[pair]
+    flag = meta["flag"]
+
+    if not data or pair not in data.get("rates", {}):
+        return {
+            "text": f"{flag} --",
+            "tooltip": (
+                f"<b>{html.escape(meta['name'])}</b>\n"
+                f"<span color='#f7768e'>Unable to fetch exchange rate (offline or API error).</span>\n"
+                f"Right-click to retry."
+            ),
+            "class": "error",
+        }
+
+    info = data["rates"][pair]
+    bid = float(info["bid"])
+    calc_rate = fmt_calc_rate(bid)
+    text = f"{flag} {bid:.2f}"
+
+    fetched_ts = data.get("fetched_at")
+    updated_str = (
+        datetime.fromtimestamp(fetched_ts).strftime("%H:%M:%S (%d %b)")
+        if isinstance(fetched_ts, (int, float))
+        else "unknown"
+    )
+
+    lines = [
+        f"<b>{html.escape(meta['name'])}</b>",
+        f" • Rate (Bid): <span color='#9ece6a'><b>R$ {bid:.4f}</b></span>",
+    ]
+    if info.get("ask") is not None:
+        lines.append(f" • Ask:        R$ {float(info['ask']):.4f}")
+    if info.get("high") is not None and info.get("low") is not None:
+        lines.append(f" • Range:      R$ {float(info['low']):.4f} – R$ {float(info['high']):.4f}")
+    if info.get("pct_change") is not None:
+        pct = float(info["pct_change"])
+        color = "#9ece6a" if pct > 0 else ("#f7768e" if pct < 0 else "#c0caf5")
+        sign = "+" if pct > 0 else ""
+        lines.append(f" • 24h Change: <span color='{color}'><b>{sign}{pct:.2f}%</b></span>")
+
+    lines.append("")
+    lines.append(f" • Source:  {html.escape(str(data.get('source', 'unknown')))}")
+    lines.append(f" • Updated: {html.escape(updated_str)}")
+    if stale:
+        lines.append("<span color='#e0af68'><b>⚠ Showing cached rate (refresh failed)</b></span>")
+    lines.append("")
+    lines.append(f"<span color='#7aa2f7'>Left-click:</span>  Galculator ({calc_rate}*)")
+    lines.append("<span color='#7aa2f7'>Right-click:</span> Refresh rates")
+
+    return {
+        "text": text,
+        "tooltip": "\n".join(lines),
+        "class": "stale" if stale else "ok",
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="USD/BRL and GBP/BRL exchange rates for Waybar.")
+    parser.add_argument("--pair", choices=("USD", "GBP"), help="Output Waybar JSON for pair.")
+    parser.add_argument("--rate", choices=("USD", "GBP"), help="Output plain decimal rate for calculator.")
+    parser.add_argument("--refresh", action="store_true", help="Force refresh cache from network.")
+    args = parser.parse_args()
+
+    if args.refresh and not args.pair and not args.rate:
+        data, stale = get_rates(force=True)
+        return 0 if (data is not None and not stale) else 1
+
+    if args.rate:
+        cached, _ = read_cache()
+        if cached and args.rate in cached.get("rates", {}) and not args.refresh:
+            print(fmt_calc_rate(float(cached["rates"][args.rate]["bid"])))
+            return 0
+        data, _ = get_rates(force=args.refresh)
+        if data and args.rate in data.get("rates", {}):
+            print(fmt_calc_rate(float(data["rates"][args.rate]["bid"])))
+            return 0
+        return 1
+
+    pair = args.pair or "USD"
+    data, stale = get_rates(force=args.refresh)
+    print(json.dumps(build_waybar_payload(pair, data, stale), ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

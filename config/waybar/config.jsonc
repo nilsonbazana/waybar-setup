@@ -7,6 +7,7 @@
   "margin-right": 8,
   "spacing": 0,
   "fixed-center": false,
+  "expand-center": true,
   "modules-left": [
     "custom/fedora",
     "custom/weather",
@@ -14,7 +15,11 @@
     "niri/workspaces"
   ],
   "modules-center": [
-    "clock"
+    "custom/spacer-left",
+    "clock",
+    "custom/spacer-mid",
+    "group/financial",
+    "custom/spacer-right"
   ],
   "modules-right": [
     "group/sys-resources",
@@ -60,6 +65,55 @@
         "today": "<span color='#ff6699'><b><u>{}</u></b></span>"
       }
     }
+  },
+  "custom/spacer-left": {
+    "format": " ",
+    "interval": "once",
+    "tooltip": false,
+    "expand": true
+  },
+  "custom/spacer-mid": {
+    "format": " ",
+    "interval": "once",
+    "tooltip": false,
+    "expand": true
+  },
+  "custom/spacer-right": {
+    "format": " ",
+    "interval": "once",
+    "tooltip": false,
+    "expand": true
+  },
+  "group/financial": {
+    "orientation": "horizontal",
+    "modules": [
+      "custom/usd-brl",
+      "custom/gbp-brl"
+    ]
+  },
+  "custom/usd-brl": {
+    "exec": "$HOME/.local/bin/waybar-fx --pair USD",
+    "return-type": "json",
+    "markup": "pango",
+    "interval": 900,
+    "signal": 9,
+    "exec-on-event": false,
+    "format": "{}",
+    "tooltip": true,
+    "on-click": "$HOME/.local/bin/waybar-fx-calc USD",
+    "on-click-right": "$HOME/.local/bin/waybar-fx --refresh && pkill -RTMIN+9 waybar"
+  },
+  "custom/gbp-brl": {
+    "exec": "$HOME/.local/bin/waybar-fx --pair GBP",
+    "return-type": "json",
+    "markup": "pango",
+    "interval": 900,
+    "signal": 9,
+    "exec-on-event": false,
+    "format": "{}",
+    "tooltip": true,
+    "on-click": "$HOME/.local/bin/waybar-fx-calc GBP",
+    "on-click-right": "$HOME/.local/bin/waybar-fx --refresh && pkill -RTMIN+9 waybar"
   },
   "custom/updates": {
     "exec": "$HOME/.local/bin/waybar-updates",

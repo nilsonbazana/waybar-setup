@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# Description: Launches a compact floating Galculator pre-seeded with the cached FX rate via clipboard and focus-checked wtype.
+set -u
+
+PAIR="${1:-USD}"
+PAIR="${PAIR^^}"
+
+RATE="$("$HOME/.local/bin/waybar-fx" --rate "$PAIR" 2>/dev/null || true)"
+if [[ ! "$RATE" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+    notify-send -t 2500 "FX Calculator" "No cached ${PAIR}/BRL rate available yet." 2>/dev/null || true
+    exit 1
+fi
+
+EXPR="${RATE}*"
+
+# Always place "<rate>*" in the Wayland clipboard as a reliable fallback
+if command -v wl-copy >/dev/null 2>&1; then
+    printf '%s' "$EXPR" | wl-copy >/dev/null 2>&1
+fi
+
+# Snapshot existing galculator window IDs so we only type into the newly launched window
+EXISTING_IDS="$(
+    niri msg --json windows 2>/dev/null \
+        | jq -r '.[] | select((.app_id // "" | ascii_downcase) == "galculator") | .id' 2>/dev/null \
+        || true
+)"
+
+# Launch a separate galculator instance detached from Waybar
+nohup galculator >/dev/null 2>&1 </dev/null &
+CALC_PID=$!
+
+# If wtype or niri IPC is unavailable, clipboard copy + launch is already done
+if ! command -v wtype >/dev/null 2>&1 || ! command -v niri >/dev/null 2>&1; then
+    exit 0
+fi
+
+# Wait up to 3s for the newly created galculator window to gain keyboard focus
+TARGET_ID=""
+for _ in $(seq 1 60); do
+    INFO="$(
+        niri msg --json focused-window 2>/dev/null \
+            | jq -r 'if type == "object" then "\(.id // "")\t\((.app_id // "") | ascii_downcase)" else "" end' 2>/dev/null \
+            || true
+    )"
+    WID="${INFO%%$'\t'*}"
+    APP="${INFO#*$'\t'}"
+    if [[ "$APP" == "galculator" && -n "$WID" ]]; then
+        if ! printf '%s\n' "$EXISTING_IDS" | grep -qx "$WID"; then
+            TARGET_ID="$WID"
+            break
+        fi
+    fi
+    sleep 0.05
+done
+
+if [[ -z "$TARGET_ID" ]]; then
+    exit 0
+fi
+
+# Give GTK3 widgets a brief moment to realize, then re-verify focus before typing
+sleep 0.12
+CURRENT_ID="$(
+    niri msg --json focused-window 2>/dev/null \
+        | jq -r 'if type == "object" and ((.app_id // "") | ascii_downcase) == "galculator" then (.id // "") else "" end' 2>/dev/null \
+        || true
+)"
+
+if [[ "$CURRENT_ID" == "$TARGET_ID" ]]; then
+    wtype -d 20 -- "$EXPR"
+fi
+
+# Close this specific popup galculator as soon as another window is focused
+nohup python3 - "$TARGET_ID" "$CALC_PID" >/dev/null 2>&1 </dev/null <<'PY' &
+import json
+import os
+import signal
+import subprocess
+import sys
+
+target_id = int(sys.argv[1])
+calc_pid = int(sys.argv[2])
+
+proc = subprocess.Popen(
+    ["niri", "msg", "--json", "event-stream"],
+    stdout=subprocess.PIPE,
+    stderr=subprocess.DEVNULL,
+    text=True,
+)
+try:
+    for line in proc.stdout:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            ev = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if "WindowClosed" in ev:
+            if ev["WindowClosed"].get("id") == target_id:
+                break
+        elif "WindowFocusChanged" in ev:
+            fid = ev["WindowFocusChanged"].get("id")
+            if fid is not None and fid != target_id:
+                try:
+                    os.kill(calc_pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+                break
+finally:
+    proc.terminate()
+    try:
+        proc.wait(timeout=1)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+PY

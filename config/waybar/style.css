@@ -1,7 +1,7 @@
 * {
     border: none;
     border-radius: 0;
-    font-family: "Noto Sans", "Symbols Nerd Font Mono", "Font Awesome 7 Free", "Font Awesome 7 Brands", "Adwaita Mono", sans-serif;
+    font-family: "Noto Sans", "Noto Color Emoji", "Symbols Nerd Font Mono", "Font Awesome 7 Free", "Font Awesome 7 Brands", "Adwaita Mono", sans-serif;
     font-size: 15px;
     min-height: 0;
 }
@@ -11,12 +11,13 @@ window#waybar {
     color: #c0caf5;
 }
 
-/* Uniform floating island pill styling (7 distinct pills) */
+/* Uniform floating island pill styling (8 distinct pills) */
 #custom-fedora,
 #custom-weather,
 #custom-astronomy,
 #workspaces,
 #clock,
+#financial,
 #sys-resources,
 #right-utils {
     background-color: rgba(26, 27, 38, 0.85);
@@ -62,11 +63,51 @@ window#waybar {
     border-radius: 6px;
 }
 
-/* Pill 5: Clock (centered in available space) */
+/* Pill 5: Clock (evenly spaced in center) */
 #clock {
     font-weight: bold;
     padding: 0 12px 2px 12px;
     font-feature-settings: "tnum";
+}
+
+/* Expanding invisible spacers for even distribution in modules-center */
+#custom-spacer-left,
+#custom-spacer-mid,
+#custom-spacer-right {
+    background: transparent;
+    border: none;
+    padding: 0;
+    margin: 0;
+    min-width: 0;
+    font-size: 1px;
+}
+
+/* Pill 6: Financial (USD/BRL & GBP/BRL) */
+#financial {
+    padding: 0 10px 2px 10px;
+}
+
+#custom-usd-brl,
+#custom-gbp-brl {
+    background: transparent;
+    padding: 0;
+    margin: 0;
+    color: #9ece6a;
+    font-feature-settings: "tnum";
+}
+
+#custom-usd-brl {
+    margin-right: 10px;
+}
+
+#custom-usd-brl.stale,
+#custom-gbp-brl.stale {
+    color: #e0af68;
+}
+
+#custom-usd-brl.error,
+#custom-gbp-brl.error {
+    color: #f7768e;
 }
 
 /* Pill 6: System Resources (Updates -> RAM -> Disks) */

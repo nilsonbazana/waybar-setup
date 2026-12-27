@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # Description: Formats sky and weather conditions specifically for the status bar.
 import json, subprocess, os, argparse, re, html
+from datetime import datetime
 
 parser = argparse.ArgumentParser(description="Format sky and weather conditions for Waybar.")
 parser.add_argument("--part", choices=("all", "weather", "astro"), default="all",
@@ -80,12 +81,32 @@ try:
     weather_parts = [p for p in [html.escape(w_symbol), html.escape(temp), max_temp_esc, wind_bar_fmt] if p]
     weather_str = " ".join(weather_parts)
 
-    # 3. Optimal Window
-    best_win = d.get("forecast", {}).get("best_window") or {}
-    fc_label = best_win.get("label", "")
-    fc_str = f"({fc_label})" if fc_label else ""
+    # 3. Optimal Window & Cloud Cover (total + low/mid/high layers from Open-Meteo)
+    def fmt_compact_hour(hour, minute=0):
+        h = (int(hour) + (1 if int(minute) >= 30 else 0)) % 24
+        suffix = "am" if h < 12 else "pm"
+        h12 = h % 12 or 12
+        return f"{h12}{suffix}"
 
-    # 4. Cloud cover (total + low/mid/high layers from Open-Meteo)
+    def fmt_window_compact(win):
+        s_iso = win.get("start")
+        e_iso = win.get("end")
+        if s_iso and e_iso:
+            try:
+                s_dt = datetime.fromisoformat(s_iso)
+                e_dt = datetime.fromisoformat(e_iso)
+                return f"{fmt_compact_hour(s_dt.hour, s_dt.minute)}-{fmt_compact_hour(e_dt.hour, e_dt.minute)}"
+            except ValueError:
+                pass
+        raw_lbl = win.get("label", "")
+        m = re.match(r"^\s*(\d{1,2}):(\d{2})\s*[–-]\s*(\d{1,2}):(\d{2})\s*$", raw_lbl)
+        if m:
+            return f"{fmt_compact_hour(m.group(1), m.group(2))}-{fmt_compact_hour(m.group(3), m.group(4))}"
+        return raw_lbl
+
+    best_win = d.get("forecast", {}).get("best_window") or {}
+    fc_label = fmt_window_compact(best_win) if best_win else ""
+
     cloud_obj = best_win.get("cloud") or {}
     cloud_source = f"Best Window {fc_label}" if fc_label else "Best Window"
     cloud_data = cloud_obj.get("total", {})
@@ -94,6 +115,7 @@ try:
         cloud_source = "Evening"
         cloud_data = cloud_obj.get("total", {})
     cloud_val = cloud_data.get("value") if isinstance(cloud_data, dict) else None
+    cv = None
     if cloud_val is not None:
         try:
             cv = float(cloud_val)
@@ -107,6 +129,9 @@ try:
             cloud_str = f"\u2601\ufe0e {cloud_val}%"
     else:
         cloud_str = ""
+
+    # Show best observation window on the bar only when cloud coverage < 15%
+    fc_str = f"({fc_label})" if (fc_label and cv is not None and cv < 15) else ""
 
     # 5. Seeing & Transparency with Color Grading (Green -> Yellow -> Red)
     astro = d.get("astro", {}) or {}
@@ -186,7 +211,20 @@ try:
             return "N/A"
         return f"<span color='{cloud_color(val)}'><b>{val}%</b></span>"
 
+    darkness = d.get("darkness") or {}
+    d_dusk = darkness.get("dusk")
+    d_dawn = darkness.get("dawn")
+    if d_dusk and d_dawn:
+        twilight_header = (
+            f"<b>Astronomical Twilight:</b>\n"
+            f" • Dusk: {html.escape(str(d_dusk))}\n"
+            f" • Dawn: {html.escape(str(d_dawn))}\n\n"
+        )
+    else:
+        twilight_header = ""
+
     tooltip = (
+        f"{twilight_header}"
         f"<b>Cloud Cover ({cloud_source}):</b>\n"
         f" • High:  {fmt_cloud('high')}\n"
         f" • Mid:   {fmt_cloud('mid')}\n"

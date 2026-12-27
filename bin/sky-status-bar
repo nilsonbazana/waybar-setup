@@ -121,10 +121,8 @@ try:
             cv = float(cloud_val)
         except (TypeError, ValueError):
             cv = None
-        if cv is not None and cv == 0:
+        if cv is not None and cv < 15:
             cloud_str = f"<span foreground='#39ff14'>\u2601\ufe0e {cloud_val}%</span>"
-        elif cv is not None and 1 <= cv <= 10:
-            cloud_str = f"<span foreground='#ffa500'>\u2601\ufe0e {cloud_val}%</span>"
         else:
             cloud_str = f"\u2601\ufe0e {cloud_val}%"
     else:
